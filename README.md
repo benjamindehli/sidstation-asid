@@ -8,7 +8,7 @@ The documentation site is at [benjamindehli.github.io/sidstation-asid](https://b
 
 ## What it is
 
-SidStation ASID streams raw SID registers over the ASID protocol instead of sending MIDI CC, so every register is reachable and each voice gets its own pitch and gate. One instance drives one voice. Put an instance on each of three DAW tracks, pick a voice per track, and the three voices become three monosynths you can sequence apart. Getting that out of the SidStation on its own is awkward.
+SidStation ASID streams raw SID registers over the ASID protocol, so every register is reachable and each voice gets its own pitch and gate. One instance drives one voice. Put an instance on each of three DAW tracks, pick a voice per track, and the three voices become three monosynths you can sequence apart. Getting that out of the SidStation on its own is awkward.
 
 Put the unit in ASID mode from the front panel before playing.
 
@@ -66,7 +66,7 @@ The settings the SID shares across all three voices. Filter has per voice routin
 ## Docs
 
 - [Overview](https://benjamindehli.github.io/sidstation-asid/): what the plugin does, the four tabs, install steps and screenshots.
-- [DAW setup](https://benjamindehli.github.io/sidstation-asid/daw-setup/): running it in Ableton Live, Logic Pro, Cubase, Reaper, Bitwig and FL Studio, what the three instances share, and getting the hardware's audio back into the mix. Pro Tools loads AAX only, so it cannot load this plugin at all.
+- [DAW setup](https://benjamindehli.github.io/sidstation-asid/daw-setup/): running it in Ableton Live, Logic Pro, Cubase, Reaper, Bitwig and FL Studio, what the three instances share, and getting the hardware's audio back into the mix. Pro Tools loads AAX only, and this plugin comes as VST3, AU and Standalone.
 - [Sound design](https://benjamindehli.github.io/sidstation-asid/sound-design/): the wavetable, the three LFOs, presets, and the SID rules that decide which waveform, ring and sync combinations do anything.
 - [Troubleshooting](https://benjamindehli.github.io/sidstation-asid/troubleshooting/): no sound, only one voice, notes dropping on fast passages, uneven modulation, and trimming note timing against a DAW.
 - [ASID protocol](https://benjamindehli.github.io/sidstation-asid/protocol/): the frame format, the two address spaces, the dead Direct Program path on OS 1.11 R34, and what four real patch banks revealed.
@@ -75,16 +75,16 @@ The settings the SID shares across all three voices. Filter has per voice routin
 ## Status
 
 - Usable for playing the three voices.
-- Voice presets (save, browse, delete) are in. Factory presets are not yet.
+- Voice presets (save, browse, delete) are in. Factory presets are still to come.
 - Developed and tested against OS 1.11 R34 hardware on macOS. Windows and Linux are untested.
 
 ## Layout
 
-| Directory | What it is                                                                                                                  |
-| --------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `core/`   | Framework agnostic C++17 library for the SidStation MIDI, SysEx and ASID protocols, with no dependencies and its own tests. |
-| `asid/`   | The plugin itself, including its JUCE UI and MIDI device layer.                                                             |
-| `probe/`  | Command line tool for checking the protocol against real hardware.                                                          |
+| Directory | What it is                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `core/`   | Framework agnostic, self-contained C++17 library for the SidStation MIDI, SysEx and ASID protocols, with its own tests. |
+| `asid/`   | The plugin itself, including its JUCE UI and MIDI device layer.                                                         |
+| `probe/`  | Command line tool for checking the protocol against real hardware.                                                      |
 
 ## Build
 
@@ -97,7 +97,7 @@ cmake --build build
 
 JUCE is fetched automatically by the root CMakeLists. With copy after build on, the AU and VST3 land in your user plugin folders, and the Standalone app is the quickest way to test.
 
-To run the core library tests without JUCE:
+To run the core library tests, which build with a compiler and Make alone:
 
 ```sh
 cd core && make test
@@ -111,7 +111,7 @@ Three languages, three formatters, one command:
 make format
 ```
 
-clang-format handles the C++ in stock LLVM style, Prettier the docs site and Markdown and workflow YAML, and Ruff formats and lints the Python tools. The first run installs them into `node_modules` and `.venv`, pinned so a local run and a CI run agree. CI runs `make format-check`, which is the same thing without writing.
+clang-format handles the C++ in stock LLVM style, Prettier the docs site and Markdown and workflow YAML, and Ruff formats and lints the Python tools. The first run installs them into `node_modules` and `.venv`, pinned so a local run and a CI run agree. CI runs `make format-check`, which runs the same checks in read-only mode.
 
 ## Docs screenshots
 
@@ -121,7 +121,7 @@ The full resolution PNGs live in `assets/screenshots/`. To rebuild the responsiv
 make images
 ```
 
-That writes AVIF and WebP at 488, 976 and 1444 wide into `docs/assets/screenshots/`, which the `<picture>` elements in `docs/index.html` point at. The output is committed, because GitHub Pages serves `docs/` as static files with no build step, so CI runs `make images-check` to catch a source updated without re-encoding. Replace a PNG in `assets/screenshots/` and re-run to update a screenshot.
+That writes AVIF and WebP at 488, 976 and 1444 wide into `docs/assets/screenshots/`, which the `<picture>` elements in `docs/index.html` point at. The output is committed, because GitHub Pages serves `docs/` as static files straight from the repository, so CI runs `make images-check` to catch a source updated after its last encode. Replace a PNG in `assets/screenshots/` and re-run to update a screenshot.
 
 ## Hardware notes
 
