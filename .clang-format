@@ -10,7 +10,7 @@
 #
 # The style is stock LLVM, deliberately. Picking a published preset means the
 # rules are already documented and already familiar, and it keeps this file down
-# to one line that nobody has to maintain or argue about. The visible changes
+# to one settled line with zero upkeep. The visible changes
 # from the old hand-formatted style are 2-space indents and an 80 column limit.
 # If those turn out to be too tight for the JUCE code, raise them here rather
 # than reformatting by hand: adding `IndentWidth: 4` and `ColumnLimit: 100` is

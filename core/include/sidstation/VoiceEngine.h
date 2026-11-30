@@ -1,7 +1,8 @@
 // Three voice play engine (milestone 5).
 //
-// The SidStation does not natively let you play its three oscillators as three
-// separate monophonic voices from the keyboard. You normally have to set each
+// Playing the SidStation's three oscillators as three separate monophonic
+// voices from the keyboard is outside what the unit does natively. You normally
+// have to set each
 // oscillator to a fixed note by entering a pitch value. This engine removes
 // that step. It takes incoming MIDI note events and works out, per oscillator,
 // what pitch it should play and whether it should sound, so the plugin can then
@@ -54,7 +55,7 @@ public:
   // Releases every held note across all oscillators.
   std::vector<VoiceAction> allNotesOff();
 
-  // Clears all state without emitting actions.
+  // Clears all state, in memory only.
   void reset();
 
 private:

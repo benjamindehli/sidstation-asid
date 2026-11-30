@@ -25,7 +25,7 @@ constexpr Byte kSlotToReg[28] = {
 
 int asidSlotForRegister(Byte reg) {
   // Primary slot only (ids 0..24). The secondary slots 25..27 are reserved for
-  // the gate double-write case and are not used for a plain register write.
+  // the gate double-write case. A plain register write uses a primary slot.
   for (int id = 0; id < 25; ++id)
     if (kSlotToReg[id] == reg)
       return id;

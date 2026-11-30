@@ -38,10 +38,10 @@ AsidProcessor::makeLayout() {
       juce::StringArray{"Voice 1", "Voice 2", "Voice 3"}, 0));
 
   // Per-voice waveform: the SID's four waveforms combine (their outputs are
-  // logically ANDed), so these are independent toggles rather than one choice.
-  // Sawtooth on by default matches the player's default voice. Noise cannot be
-  // mixed on the 6581 (it locks the other waveforms), so it is treated as
-  // exclusive in waveBits().
+  // logically ANDed), so these are four independent toggles. Sawtooth on by
+  // default matches the player's default voice. On the 6581, noise mixed with
+  // another waveform locks the other waveforms, so it is treated as exclusive
+  // in waveBits().
   layout.add(std::make_unique<juce::AudioParameterBool>(
       juce::ParameterID{"waveTri", 1}, "Triangle", false));
   layout.add(std::make_unique<juce::AudioParameterBool>(
@@ -159,9 +159,9 @@ AsidProcessor::makeLayout() {
       juce::StringArray{"Eco 25 Hz", "PAL 50 Hz", "NTSC 60 Hz", "HiFi 100 Hz"},
       1));
 
-  // Tempo the BPM-synced LFOs lock to when there is no host transport
-  // (standalone, or a host that reports no tempo). In a DAW the host BPM is
-  // used instead and this is ignored. Saved per instance.
+  // Tempo the BPM-synced LFOs lock to in the standalone app, or in a host that
+  // reports no tempo. A host that reports a tempo supplies the BPM, and this
+  // one is ignored then. Saved per instance.
   layout.add(std::unique_ptr<juce::AudioParameterInt>(
       intParam("bpm", "Tempo (BPM)", 20, 300, 120)));
 
@@ -173,12 +173,11 @@ AsidProcessor::makeLayout() {
   layout.add(std::unique_ptr<juce::AudioParameterInt>(
       intParam("wtSpeed", "WT Rate", 1, 16, 2))); // id kept, label follows the
                                                   // UI's Rate knob
-  // Tempo sync: the step lasts a note division instead of `wtSpeed` frames, so
-  // an arpeggio table stays in time when the tempo changes. Named TempoSync,
-  // not Sync, because wtSync0..7 are already the per-step SID hard-sync bits.
-  // The table still restarts from step 0 on each note-on rather than locking
-  // its position to the bar, which is how tracker tables and arpeggiators
-  // behave.
+  // Tempo sync: the step lasts a note division, so an arpeggio table stays in
+  // time when the tempo changes. Named TempoSync, because the name Sync already
+  // belongs to wtSync0..7, the per-step SID hard-sync bits. The table still
+  // restarts from step 0 on each note-on, which is how tracker tables and
+  // arpeggiators behave.
   layout.add(std::make_unique<juce::AudioParameterBool>(
       juce::ParameterID{"wtTempoSync", 1}, "WT Tempo Sync", false));
   layout.add(std::make_unique<Choice>(juce::ParameterID{"wtDiv", 1},
@@ -217,7 +216,7 @@ AsidProcessor::makeLayout() {
 
 // Resolves every parameter the audio thread reads into a raw-value pointer,
 // once. All the juce::String work and map lookups happen here, on the message
-// thread, at construction. A jassert catches an id that does not exist, which
+// thread, at construction. A jassert catches an unknown id, which
 // would otherwise leave that parameter silently reading 0 for the life of the
 // instance.
 void AsidProcessor::buildParamPtrs() {
@@ -268,7 +267,7 @@ void AsidProcessor::buildParamPtrs() {
   pp.wtLoop = at("wtLoop");
 
   // The three LFO targets share one parameter naming scheme, as do the
-  // wavetable steps, so build those by prefix instead of listing every id.
+  // wavetable steps, so build those ids from their prefix.
   const char *lfoPrefix[3] = {"pitchLfo", "pwLfo", "cutLfo"};
   ParamPtrs::Lfo *lfos[3] = {&pp.pitchLfo, &pp.pwLfo, &pp.cutLfo};
   for (int i = 0; i < 3; ++i) {
@@ -343,15 +342,15 @@ void AsidProcessor::applyControlChanges(int voice, bool forceAll) {
   const int s = paramInt(pp.sustain), rel = paramInt(pp.release);
   const int a = paramInt(pp.attack);
   // Notes go missing on the unit as decay and sustain rise, worst with both
-  // at 15. Root cause unknown, and NOT established as a chip limitation: the
-  // SidStation's own (non-ASID) mode plays high decay + sustain cleanly, so the
-  // fault may well be in how this plugin sequences the ASID register writes -
-  // the conditional hard restart in scheduleNotes keys off release alone and
+  // at 15. The root cause is unknown, and a chip limitation is unproven: the
+  // SidStation's own mode, outside ASID, plays high decay + sustain cleanly, so
+  // the fault may well be in how this plugin sequences the ASID register writes
+  // - the conditional hard restart in scheduleNotes keys off release alone and
   // ignores decay, which is one place to look. Until then this is a targeted
-  // workaround, not a fix: at full sustain the decay is inaudible anyway (it
-  // "decays" from the peak to the peak), so send 0 and keep the failure out of
-  // the one case where it costs nothing. The editor greys the knob to match but
-  // leaves the parameter alone, so the user's value survives.
+  // workaround: at full sustain the decay is inaudible anyway (it "decays" from
+  // the peak to the peak), so send 0 and keep the failure out of the one case
+  // where dropping the decay is inaudible. The editor greys the knob to match
+  // but leaves the parameter alone, so the user's value survives.
   const int d = (s == 15) ? 0 : paramInt(pp.decay);
   if (forceAll || a != sent.attack || d != sent.decay) {
     sent.attack = a;
@@ -405,7 +404,7 @@ void AsidProcessor::applyControlChanges(int voice, bool forceAll) {
   const int res = paramInt(pp.resonance);
   bool reg17dirty = false;
   // echo*.exchange(-1) consumes the one-shot echo: a synced-in value is skipped
-  // once, but a later user edit to that same value is not wrongly suppressed.
+  // once, and a later user edit to that same value still goes out.
   if (forceAll || routing != sent.routing) {
     sent.routing = routing;
     shared().routing.store(routing);
@@ -455,10 +454,11 @@ void AsidProcessor::applyControlChanges(int voice, bool forceAll) {
       globalSent = true;
     }
   }
-  // The shared filter/volume registers are not part of the per-tick modulation
-  // stream, so a change made while this voice is idle has no following frame to
-  // commit it on the one-message-late unit (it "sticks" until the next edit). A
-  // settle frame (a harmless re-write) pushes the pending register through now.
+  // The shared filter/volume registers sit outside the per-tick modulation
+  // stream. On the one-message-late unit only a following frame commits a
+  // change, so a change made while this voice is idle "sticks" until the next
+  // edit. A settle frame (a harmless re-write) pushes the pending register
+  // through now.
   if (globalSent && asidPlayer.currentNoteOf(voice) < 0)
     flush(asidPlayer.settleFrame(voice));
 }
@@ -483,7 +483,7 @@ double AsidProcessor::sampleLfo(sidstation::Lfo &lfo, const ParamPtrs::Lfo &ids,
 
 // Every modulation source runs on one clock and its register changes go out in
 // a single combined ASID frame per tick, so the SidStation (which applies ~one
-// ASID update per SID frame) never gets more frames than it can use. Running
+// ASID update per SID frame) gets at most as many frames as it can use. Running
 // many mods with separate frames overran that limit and starved some registers.
 void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
   using sidstation::SidState;
@@ -523,7 +523,7 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
   const bool modStopTransition = !playing && lastModPlaying;
   lastModPlaying = playing ? 1 : 0;
   // Modulation plays on the same aligned timeline as the notes, so on an
-  // ahead-rendered track the pitch/PW stream never runs ahead of the note it
+  // ahead-rendered track the pitch/PW stream stays in time with the note it
   // belongs to. Stopped: now. Playing: the block's playhead mapped to wall
   // time.
   const double nowMs = juce::Time::getMillisecondCounterHiRes();
@@ -538,20 +538,20 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
 
   const int curNote = asidPlayer.currentNoteOf(voice);
 
-  // Park the envelope once the fade has finished (see parkAtMs). Checked every
-  // block, not just on a modulation tick, and before the idle early-return
-  // below - a voice with nothing modulating is exactly the one that needs
-  // parking. The frames are the same pair the pre-roll drain uses: fast
-  // release, then the write that commits it. Neither touches the stored
-  // registers, so the next note-on restores the real release, which it always
-  // writes as part of its attack frame.
+  // Park the envelope once the fade has finished (see parkAtMs). Checked on
+  // every block, including the blocks between modulation ticks, and before the
+  // idle early-return below - an idle voice, with every modulator off, is
+  // exactly the one that needs parking. The frames are the same pair the
+  // pre-roll drain uses: fast release, then the write that commits it. Both
+  // leave the stored registers as they are, so the next note-on restores the
+  // real release, which it always writes as part of its attack frame.
   if (parkPending && curNote < 0 && nowMs >= parkAtMs) {
     parkPending = false;
     for (const auto &f : asidPlayer.hardRestartFrames(voice))
       sendAsid(f);
   }
 
-  // A released note is not a finished note: the gate is low but the envelope is
+  // A released note is still sounding: the gate is low but the envelope is
   // still fading, audibly, until releaseTailUntilMs. Everything that has to
   // keep playing through that fade keys off this - the pitch stream further
   // down, and the wavetable, which would otherwise stop on whatever step the
@@ -569,13 +569,14 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
   else {
     wtPlayer.stop();
     wtArp = 0;
-    wtStepDisplay.store(-1, std::memory_order_relaxed); // nothing playing
+    wtStepDisplay.store(-1, std::memory_order_relaxed); // -1: table stopped
   }
   // Hand the waveform / sync / ring / pulse-width registers back to the static
-  // controls when the wavetable is switched off (its on->off edge), even with
-  // no note playing, so the SID does not stay stuck on the last table waveform.
-  // We do this on the switch-off edge, not merely on a note release: on release
-  // the envelope is still sounding, so the table plays on through the fade.
+  // controls when the wavetable is switched off (its on->off edge), whether a
+  // note is playing or the voice is silent, so the SID leaves the last table
+  // waveform at once. This happens on the switch-off edge alone. On a note
+  // release the envelope is still sounding, so the table plays on through the
+  // fade.
   // sent.*=-1 forces applyControlChanges to resend the oscillator settings.
   if (lastWtOn && !wtOn) {
     sent.wave = sent.sync = sent.ring = sent.pw = sent.test = -1;
@@ -595,9 +596,9 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
 
   const int cutDepth = paramInt(pp.cutLfo.depth);
   // Only modulate the shared cutoff when at least one voice is actually routed
-  // through the filter. With no voice filtered the cutoff changes nothing, so
-  // the stream would be wasted MIDI bandwidth. Routing is shared, so any routed
-  // voice (not just this instance's) counts.
+  // through the filter. The cutoff affects filtered voices only, so with an
+  // empty routing the stream would be wasted MIDI bandwidth. Routing is shared,
+  // so a routed voice of any instance counts.
   const bool filterInUse = routingMask() != 0;
   if (paramInt(pp.cutLfo.on) && cutDepth > 0 && filterInUse)
     shared().claimCutoffMod(this);
@@ -619,11 +620,12 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
       glidePitch = curNote;
     gliding = portaTimeMs > 0 && std::abs(glidePitch - curNote) > 0.01;
   }
-  // Stream this voice's frequency every tick whenever a note is sounding, even
-  // with no modulation. A quiet voice needs the steady flow both so a busy
-  // voice can't starve it and, as testing showed, so a glide plays correctly
-  // (it depends on the continuous stream through its held portions, not just
-  // the sliding part). Dropping this to modulating-only broke glide playback.
+  // Stream this voice's frequency every tick whenever a note is sounding,
+  // modulated or plain. A quiet voice needs the steady flow both so it keeps
+  // its share of frames beside a busy voice and, as testing showed, so a glide
+  // plays correctly (it depends on the continuous stream through its held
+  // portions as well as the sliding part). Dropping this to modulating-only
+  // broke glide playback.
   //
   // It also keeps running through the release (see `releasing` above): the gate
   // is low but the envelope is still fading, and stopping the stream there
@@ -632,8 +634,8 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
   const bool pitchOn = curNote >= 0 || releasing;
   const bool anyMod = pitchOn || pwOn || cutOn || wtActive;
 
-  // A frequency/pulse write must not land on a note-event block (that collision
-  // is the stuck note). Idle when nothing modulates, zeroing the clock so the
+  // Frequency/pulse writes skip a note-event block, since a write landing on
+  // one is the stuck note. Idle while anyMod is false, zeroing the clock so the
   // next active tick starts with a fresh dt (else a resumed glide leaps).
   const double interval = modIntervalForRate(paramInt(pp.modRate));
   if (blockHasNotes || !anyMod || modStopTransition) {
@@ -673,10 +675,10 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
       wtArp = paramInt(sp.arp);
       wtStepDisplay.store(step, std::memory_order_relaxed); // for the editor
     }
-    // Tempo sync clocks the step in time rather than in ticks. Step boundaries
-    // can still only land on a modulation tick, so a step is quantised to 10-40
-    // ms depending on Mod Rate; the player carries the remainder, so that shows
-    // up as jitter on a boundary and never as drift.
+    // Tempo sync clocks the step by elapsed time. Step boundaries still land
+    // on modulation ticks only, so a step is quantised to 10-40 ms depending
+    // on Mod Rate. The player carries the remainder, so that shows up as
+    // jitter on a boundary while the long-run timing stays exact.
     if (paramInt(pp.wtTempoSync) != 0)
       wtPlayer.advanceSeconds(dt, (bpm / 60.0) /
                                       beatsForDivision(paramInt(pp.wtDiv)));
@@ -685,8 +687,8 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
   }
 
   // Pitch: portamento glide + vibrato + wavetable arpeggio, one frequency
-  // value. Written as an absolute note so the release tail (no note held, so no
-  // curNote to offset from) can use the same path and keep its vibrato moving.
+  // value. Written as an absolute note so the release tail, where curNote is
+  // -1, can use the same path and keep its vibrato moving.
   if (pitchOn) {
     double soundingNote;
     if (curNote >= 0) {
@@ -743,8 +745,8 @@ void AsidProcessor::updateModulation(int voice, bool blockHasNotes) {
   // one-message-late unit it is the deferred write and everything before it
   // (this voice's freq/pw) flushes inside the frame. It also carries the
   // wavetable waveform when active. One frame per voice, each stamped with that
-  // voice's own aligned time, so a voice rendered ahead is not desynced (a
-  // single combined frame can only carry one time, which brings the double
+  // voice's own aligned time, so a voice rendered ahead stays in sync (a
+  // single combined frame carries one time only, which brings the double
   // trigger back when Logic runs voices at different times).
   addReg(base + 4);
   sendAsid(sidstation::encodeAsidUpdate(writes), sendTimeMs);
@@ -763,8 +765,8 @@ public:
   explicit ParameterEdit(std::vector<Change> movedIn)
       : moved(std::move(movedIn)) {}
 
-  // Nothing the first time, since a step is pushed after its change has
-  // already happened. A redo writes the values.
+  // The first call only marks the step as pushed, since a step is pushed after
+  // its change has already happened. A redo writes the values.
   bool perform() override {
     if (std::exchange(pushed, true))
       apply(&Change::after);
@@ -821,8 +823,8 @@ AsidProcessor::AsidProcessor()
 
 AsidProcessor::~AsidProcessor() {
   removeListener(this);
-  // Filter routing is now shared state (filt1/2/3), not owned by this instance,
-  // so leave it for the others; only drop this instance's cutoff-mod claim.
+  // Filter routing is shared state (filt1/2/3) that the other instances keep
+  // using, so leave it for them. Drop only this instance's cutoff-mod claim.
   shared().releaseCutoffMod(this);
   shared().removeClient(this);
   for (const char *id : kSharedIds)
@@ -850,14 +852,14 @@ void AsidProcessor::endEdit(const juce::String &name) {
   for (int i = 0; i < params.size(); ++i) {
     const auto before = editBaseline[(size_t)i];
     const auto after = params[i]->getValue();
-    // Exactly, not within a tolerance: these are stored values, so a control
-    // moved and moved back holds its original bits. Two comparisons so a
-    // float-equality warning does not fire.
+    // Exact comparison: these are stored values, so a control moved and moved
+    // back holds its original bits. Two comparisons keep the float-equality
+    // warning quiet.
     if (!(before < after) && !(after < before))
       continue;
     auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(params[i]);
-    // Which voice this instance drives is not part of the sound, and another
-    // instance may have taken the old one since.
+    // Which voice this instance drives is a setup choice, separate from the
+    // sound, and another instance may have taken the old one since.
     if (ranged != nullptr && ranged->getParameterID() != "asidVoice")
       moved.push_back({ranged, before, after});
   }
@@ -886,7 +888,8 @@ void AsidProcessor::undo() {
   forgetPendingEdits();
   // A gesture still open would take its baseline before the step undone.
   if (openGestures == 0) {
-    // The step opens gestures for the host, which are not a new edit.
+    // The step opens gestures for the host, and the guard keeps them out of
+    // the edit history.
     const juce::ScopedValueSetter<bool> guard(recording, true);
     undoManager.undo();
   }
@@ -895,7 +898,8 @@ void AsidProcessor::undo() {
 void AsidProcessor::redo() {
   forgetPendingEdits();
   if (openGestures == 0) {
-    // The step opens gestures for the host, which are not a new edit.
+    // The step opens gestures for the host, and the guard keeps them out of
+    // the edit history.
     const juce::ScopedValueSetter<bool> guard(recording, true);
     undoManager.redo();
   }
@@ -1022,8 +1026,8 @@ bool AsidProcessor::savePreset(const juce::String &name) {
         tree.setProperty(wid->paramID, rawById(wid->paramID),
                          nullptr); // raw value
   const auto xml = tree.createXml();
-  // Only claim the preset once it is actually on disk, so a failed write does
-  // not leave the editor displaying a name that nothing can load.
+  // Only claim the preset once it is actually on disk, so a failed write leaves
+  // the editor's preset name as it was.
   if (xml == nullptr || !xml->writeTo(presetFile(key)))
     return false;
   currentPresetName = key;
@@ -1044,7 +1048,7 @@ bool AsidProcessor::loadPreset(const juce::String &name) {
                          // default
   for (int i = 0; i < tree.getNumProperties(); ++i) {
     const auto id = tree.getPropertyName(i).toString();
-    // A value that is not a number keeps the default set above.
+    // A NaN or infinite value keeps the default set above.
     const auto value = (double)tree.getProperty(id);
     if (!isVoiceSoundParam(id) || !std::isfinite(value))
       continue;
@@ -1069,7 +1073,7 @@ void AsidProcessor::deletePreset(const juce::String &name) {
 void AsidProcessor::sharedUpdated() {
   auto &sh = shared();
   // Set the param and remember it as an echo, so applyControlChanges knows this
-  // value came from another instance and does not re-send it to the hardware.
+  // value came from another instance and leaves it off the hardware.
   setParamValue("cutoff", sh.cutoff.load());
   echoCutoff.store(sh.cutoff.load());
   setParamValue("resonance", sh.resonance.load());
@@ -1078,7 +1082,7 @@ void AsidProcessor::sharedUpdated() {
   echoVolume.store(sh.volume.load());
   setParamValue("latency", sh.latency.load());
   setParamValue("modRate",
-                sh.modRate.load()); // shared modulation clock, no hardware echo
+                sh.modRate.load()); // shared modulation clock, plugin-side only
   const int r = sh.routing.load();
   setParamValue("filt1", (r >> 0) & 1);
   setParamValue("filt2", (r >> 1) & 1);
@@ -1154,8 +1158,8 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
   }
   // Reset the shared reference on transport start or a big forward jump. A
   // loop jumps the playhead backward, which lowers the offset, and the running
-  // minimum follows that down on its own, so looping stays smooth without a
-  // reset (which would cause a brief scramble before it re-locks).
+  // minimum follows that down on its own, so looping stays smooth. A reset
+  // there would cause a brief scramble before it re-locks.
   if (playing && (!lastPlaying || blockPlayheadMs > lastPlayheadMs + 500.0))
     shared().resetPlayReference();
   const bool justStopped =
@@ -1174,22 +1178,22 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
     return juce::jmax(0, juce::roundToInt(timeMs - nowMs));
   };
 
-  // The host does not send a note-off for a note still sounding when the
-  // transport stops or pauses, so release this voice now to avoid a stuck note.
+  // When the transport stops or pauses, the host leaves out the note-off for a
+  // note still sounding, so release this voice now to avoid a stuck note.
   // Like any note-off, the gate-off needs a message behind it to take effect on
   // the one-message-late unit; the stream has stopped, so add a settle frame.
   if (justStopped) {
-    // Release EVERY voice, not just ours. A note usually hangs on another
-    // instance whose processBlock the host stopped calling, so it never runs
-    // its own release; whichever instance still gets this stop block releases
-    // them all (deduped, so overlapping stop-panics do not overrun the unit).
+    // Release EVERY voice, ours and the others. A note usually hangs on another
+    // instance whose processBlock the host stopped calling, so its own release
+    // stays unrun. Whichever instance still gets this stop block releases them
+    // all (deduped, so overlapping stop-panics stay within what the unit
+    // takes).
     // releaseGen makes each instance clear its stale note on resume.
     shared().panicOnStop();
     glidePitch = -1.0;
     lastGateOffMs =
         nowMs; // a forced release still leaves the ADSR counter parked
-    releaseTailUntilMs =
-        -1.0e18; // hard gate-off, so there is no fade to follow
+    releaseTailUntilMs = -1.0e18; // hard gate-off, so the fade is skipped
     parkPending = false;
   }
 
@@ -1206,8 +1210,9 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
     // Playing: place the note at its song position mapped through the shared
     // reference. At a loop boundary instances briefly straddle two iterations
     // and the reference can jump by a whole loop, so if the aligned time is
-    // implausibly far off, fall back to now rather than bursting notes into
-    // the future. Stopped or live: always now. Latency trim applies to both.
+    // implausibly far off, fall back to now, which keeps notes from bursting
+    // into the future. Stopped or live: always now. Latency trim applies to
+    // both.
     double eventMs = immediateMs;
     if (playing) {
       const double aligned =
@@ -1226,7 +1231,7 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
       parkPending = false; // ...and its park, or it would land mid-note
       const bool wasHeld = asidPlayer.currentNoteOf(voice) >= 0;
       freshAttack =
-          !wasHeld; // nothing sounding = a real attack, not a legato overlap
+          !wasHeld; // silent voice = a real attack, held note = legato
       if (freshAttack)
         noteOnMs = nowMs; // restart the LFO fade-in on a fresh attack
       const bool always = paramInt(pp.portaTrigger) == 1; // 0 Legato, 1 Always
@@ -1238,10 +1243,10 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
         glidePitch = m.getNoteNumber(); // jump straight to the note
 
       wtPlayer.trigger(); // restart the wavetable from step 0 on a fresh attack
-      // Gate in on the table's first-step waveform, not the static one, so
-      // there is no burst of the plain oscillator before the modulation
-      // clock's first tick swaps the waveform in (that gap, and so the
-      // burst, grows as the Mod Rate falls).
+      // Gate in on the table's first-step waveform, so the note opens on the
+      // table at once. With the static waveform there would be a burst of the
+      // plain oscillator before the modulation clock's first tick swaps the
+      // waveform in (that gap, and so the burst, grows as the Mod Rate falls).
       if (paramInt(pp.wtOn))
         asidPlayer.setWaveform(
             voice, static_cast<sidstation::Byte>(wtStepWaveBits(0)));
@@ -1260,12 +1265,12 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
     // long decay and release 0. There the generator sits in the long decay
     // phase while the note sounds, so the counter is large even though the
     // release is the fastest there is - and the old `rel > 0` guard skipped
-    // that case entirely. PRE-ROLL ONLY: the note itself must never be moved.
-    // noteOn mutates the stored SID state right here, while the frame carrying
-    // it is scheduled for `target`, and updateModulation broadcasts that SAME
-    // control register on its own clock from the stored state. Delay the note
-    // past its own modulation frames and they gate the voice on early, after
-    // which the drain's gate-low cuts it: heard as a short burst and then
+    // that case entirely. PRE-ROLL ONLY: the note itself stays exactly where it
+    // is. noteOn mutates the stored SID state right here, while the frame
+    // carrying it is scheduled for `target`, and updateModulation broadcasts
+    // that SAME control register on its own clock from the stored state. Delay
+    // the note past its own modulation frames and they gate the voice on early,
+    // after which the drain's gate-low cuts it: heard as a short burst and then
     // silence. So the drain only ever uses room that already exists ahead of
     // the note - the host's render lookahead, or an Output Latency the user has
     // dialled in - and is skipped when there is none.
@@ -1277,7 +1282,7 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
                           : std::vector<sidstation::Bytes>{};
       if (hr.size() == 2) {
         // A partial drain is still worth having: it is the waiting that
-        // matters, and a short wait beats none. Never runs past the note.
+        // matters, and a short wait beats none. It ends at the note.
         const double drain =
             juce::jmin(room, kHardRestartFlushMs + kHardRestartMs);
         const double drainAt = target - drain;
@@ -1315,14 +1320,14 @@ void AsidProcessor::scheduleNotes(const juce::MidiBuffer &midiMessages,
         releaseTailNote = glidePitch;
         // The whole release is audible, so the stream and the park share one
         // deadline: modulation runs for exactly as long as there is something
-        // to hear, and the park lands the moment there is not.
+        // to hear, and the park lands the moment the fade ends.
         const double fadeMs = sidReleaseMs(paramInt(pp.release));
         releaseTailUntilMs = parkAtMs = target + fadeMs;
         parkPending = true;
       }
       // A note-off's gate-low needs a message behind it. Every sounding voice
-      // streams its frequency and that stream stops on release, so there is
-      // nothing left to flush it: add a benign settle frame just after.
+      // streams its frequency and that stream stops on release, which leaves
+      // the gate-low unflushed: add a benign settle frame just after.
       if (fellBackTo < 0) {
         const double settleTarget = target + kSettleMs;
         addFrame(out, asidPlayer.settleFrame(voice), posOf(settleTarget));
@@ -1345,7 +1350,7 @@ void AsidProcessor::processBlock(juce::AudioBuffer<float> &buffer,
 
   // If the shared watchdog released our voice while our processBlock was
   // stalled (the host stopped calling it), clear the stale note here on resume
-  // so we do not re-gate it before the transport's own notes play.
+  // so the voice stays gated off until the transport's own notes play.
   if (const int rg = shared().releaseGen(voice); rg != lastReleaseGen) {
     lastReleaseGen = rg;
     if (asidPlayer.currentNoteOf(voice) >= 0) {
@@ -1378,15 +1383,15 @@ void AsidProcessor::processBlock(juce::AudioBuffer<float> &buffer,
         true; // push the current control values after the start state
   }
 
-  // Controls go out immediately (not rhythmic, and this sets the filter before
-  // any note that depends on it plays).
+  // Controls go out immediately (they sit outside the rhythm, and this sets the
+  // filter before any note that depends on it plays).
   applyControlChanges(voice, forceControls);
 
   bool blockHasNotes = false;
   for (const auto meta : midiMessages) {
     const auto m = meta.getMessage();
-    // A learned controller moves its control and nothing else. The mod wheel
-    // is never learned, see MidiLearn::isReserved.
+    // A learned controller moves its control alone. The mod wheel is reserved
+    // from learning, see MidiLearn::isReserved.
     if (m.isController() &&
         midiLearn.handle(m.getControllerNumber(), m.getControllerValue()))
       continue;
@@ -1442,11 +1447,11 @@ void AsidProcessor::setStateInformation(const void *data, int sizeInBytes) {
     currentPresetName = tree.getProperty("currentPreset", "").toString();
     tooltipsOn = (bool)tree.getProperty("showTooltips", true);
     setUiScale((double)tree.getProperty("uiScale", 1.0));
-    // A session without the child, from before MIDI Learn, clears the table.
+    // A session from before MIDI Learn lacks the child and clears the table.
     midiLearn.fromTree(tree.getChildWithName(asid::MidiLearn::kTreeType),
                        *this);
 
-    // A value that is not a number, from a damaged or hand-edited session, goes
+    // A NaN or infinite value, from a damaged or hand-edited session, goes
     // back to its parameter's default before anything reads it. NaN is the one
     // value the parameters' range clamps let through, and replaceState hands it
     // straight on, so the host would show and save NaN and the SID would be

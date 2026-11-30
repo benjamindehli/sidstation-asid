@@ -8,22 +8,21 @@ derivatives at several widths into docs/assets/screenshots/, which is what the
 Run from anywhere:  python3 packaging/make-screenshots.py [--check] [--force]
 Needs:              pip install -r requirements-dev.txt
 
---check writes nothing and exits 1 if any derivative is missing or older than
+--check only reads, and exits 1 if any derivative is missing or older than
 its source, which makes this usable as a CI guard. --force re-encodes even when
 everything is up to date, which is what you want after changing QUALITY.
 
-Two formats, not three. The <img> fallback is WebP rather than JPEG because the
-site already served WebP to every visitor before this existed, and a JPEG tier
-would add roughly 280K per screenshot to the repo to serve the few percent of
-browsers that have WebP but not AVIF. AVIF is the win worth having: at these
-widths it lands 5-10% under WebP for the same visual quality, on flat UI panels
-with hard edges.
+Two formats. The <img> fallback is WebP because the site already served WebP
+to every visitor before this existed, and a JPEG tier would add roughly 280K per
+screenshot to the repo to serve the few percent of browsers that have WebP and
+lack AVIF. AVIF is the win worth having: at these widths it lands 5-10% under
+WebP for the same visual quality, on flat UI panels with hard edges.
 
 The sources are the plugin window at its native 1444x1204, so 1444 is the
 sharpest tier that exists. Widths wider than a given source are skipped rather
 than upscaled, which means this list already has room in it: re-capture the
 screenshots on a HiDPI display at 2888x2408 and the 1952 tier starts being
-produced on the next run, with no change here. The <picture> markup would then
+produced on the next run, with this list as it is. The <picture> markup would then
 need 1952 adding to its srcset to actually serve it.
 """
 

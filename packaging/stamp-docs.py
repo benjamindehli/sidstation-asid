@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stamp the released version and the page dates into the docs site.
 
-Values in the docs site that go stale on their own, and nothing else keeps
-honest:
+Values in the docs site that go stale on their own, and that only this script
+keeps honest:
   docs/index.html      the JSON-LD softwareVersion and dateModified, and the
                        download section's version, file names and asset URLs
   docs/*/index.html    the JSON-LD dateModified of each article page
@@ -13,8 +13,8 @@ honest:
   CITATION.cff         the version and date-released
 
 The download section is the reason this script matters more than it used to.
-Every release asset carries the version in its own file name, so there is no
-/releases/latest/download/ URL that stays correct: the page has to name
+Every release asset carries the version in its own file name, so each download
+URL names one release: the page has to name
 SidStation-ASID-1.2.0.dmg and the v1.2.0 tag outright. Stamped from the same
 version as everything else, those links move with the release. Left to a human
 they would be three silent 404s on the one page that matters.
@@ -24,22 +24,22 @@ Two kinds of date, because they mean different things:
 The release date is when the software shipped. It is what dateModified on the
 SoftwareApplication node means, and what the llms.txt release line and
 CITATION.cff state. Stamping today's date into any of those would claim a
-release that never happened, so --date defaults to the release date already in
-the files and a manual run cannot falsify it. The workflow passes the tag's
+release on the wrong day, so --date defaults to the release date already in
+the files and a manual run keeps it true. The workflow passes the tag's
 published_at.
 
 The version works the same way, for the same reason. --version defaults to the
-version already in the files, not the one in CMakeLists.txt. The CMake version
+version already in the files. The CMake version
 is bumped on the release branch before the release exists, and stamping it then
-would point every download link at assets that are not uploaded yet. It also
+would point every download link at assets still to be uploaded. It also
 failed the pull request check on the version bump itself, and once merged, the
 main branch run would have pushed those links live. Only the release workflow
 passes --version, after the release is published.
 
 The page dates are when each page last changed, which is all that sitemap
-lastmod and an article's dateModified mean. Those come from git rather than
-from a flag, one date per page, because that is the only source that stays
-right when the site is edited between releases. It did not before: 1.2.0
+lastmod and an article's dateModified mean. Those come from git, one date per
+page, because git is the only source that stays
+right when the site is edited between releases. The dates were wrong before: 1.2.0
 shipped on 2026-08-12, the pages were edited on the 19th and the 27th, and
 every date on the site still said the 12th, because the stamper only ran on
 release and only ever dated the landing page.
@@ -50,10 +50,9 @@ A page is more than its own file, so its date is the newest of:
   the screenshots, for the landing page, which is the only page that shows them
 
 Uncommitted edits to a page count as today, so editing the site and stamping it
-in the same pass gives the right dates in one commit rather than needing a
-second one after. A page that differs from HEAD only in the dates stamped here
-does not count as edited, which is what makes a second run a no-op instead of
-walking every date forward to today. Commits made by this script are skipped
+in the same pass gives the right dates in one commit. A page that differs from HEAD only in the
+dates stamped here counts as unedited, which is what makes a second run a no-op.
+Counting it would walk every date forward to today. Commits made by this script are skipped
 for the same reason on the committed side.
 
 Full history is required. On a shallow clone every path resolves to the same
@@ -64,9 +63,9 @@ Run from anywhere:
   python3 packaging/stamp-docs.py [--version X.Y.Z] [--date YYYY-MM-DD]
                                   [--page-date YYYY-MM-DD] [--check]
 
---check writes nothing and exits 1 if anything is out of date, which is what
-makes this usable as a CI guard as well as a fixer. Exits 0 with no changes
-when the files are already correct, so the workflow can commit conditionally.
+--check only reads, and exits 1 if any value is out of date, which is what
+makes this usable as a CI guard as well as a fixer. Exits 0 and leaves the files
+as they are when they are already correct, so the workflow can commit conditionally.
 """
 
 import argparse
@@ -90,14 +89,14 @@ LATEST = os.path.join(DOCS, "latest.json")
 RELEASES = "https://github.com/benjamindehli/sidstation-asid/releases/tag/v"
 
 # The site's own address, used to turn a sitemap <loc> back into the file that
-# serves it. The sitemap is the list of pages, so there is no second list here
-# to fall out of step with it.
+# serves it. The sitemap is the list of pages, and it is the only list this
+# script reads.
 BASE_URL = "https://benjamindehli.github.io/sidstation-asid/"
 
 # Pulled in by every page, so a change to any of them changes how all of them
-# render and read. Listed rather than parsed out of the HTML: three files that
-# every page links is not worth a parser, and a parser that missed one would
-# quietly backdate a page instead of failing.
+# render and read. Listed by hand: three files that every page links are too
+# few to need a parser, and a parser that missed one would quietly backdate a
+# page.
 SHARED = (
     "docs/css/docs.css",
     "docs/js/nav.js",
@@ -109,13 +108,13 @@ SHARED = (
 EXTRA = {"docs/index.html": ("docs/assets/screenshots",)}
 
 # The commit subject prefix this script's own commits use, from the release
-# workflow. Skipped when dating a page: a stamp commit moves the date lines and
-# nothing else, so counting it would leave every release looking like an edit
+# workflow. Skipped when dating a page: a stamp commit moves only the date
+# lines, so counting it would leave every release looking like an edit
 # and fail the next --check on the bot's own push.
 STAMP_SUBJECT = "^Stamp "
 
 # Dated JSON-LD node per page. The landing page's dateModified belongs to the
-# SoftwareApplication, which is the software's date and not the page's, so it is
+# SoftwareApplication, which carries the software's date, so it is
 # stamped from --date with the rest of the release values. Every other page's
 # belongs to a TechArticle, which is the page's own date.
 RELEASE_DATED = "docs/index.html"
@@ -124,7 +123,7 @@ RELEASE_DATED = "docs/index.html"
 def git(*args, strip=True, allow_fail=False):
     """Run git in the repo and return its stdout.
 
-    allow_fail returns None instead of exiting, for the questions where a
+    allow_fail returns None on failure, for the questions where a
     non-zero exit is itself the answer, such as asking HEAD for a file that was
     only just added.
     """
@@ -137,7 +136,7 @@ def git(*args, strip=True, allow_fail=False):
 
 
 def require_full_history():
-    """Refuse to date anything from a shallow clone, where every path is HEAD."""
+    """Stop on a shallow clone, where every path is HEAD."""
     if git("rev-parse", "--is-shallow-repository") == "true":
         sys.exit(
             "this is a shallow clone, so every page would be dated to the last\n"
@@ -148,8 +147,7 @@ def require_full_history():
 
 
 # The values this script writes into a page. A page it has already stamped
-# differs from HEAD only in these, which is not a change a reader would ever
-# see. They are blanked before comparing, because counting them would make
+# differs from HEAD only in these, a change invisible to a reader. They are blanked before comparing, because counting them would make
 # stamping a page look like editing it: the run after would date it today, and
 # the run after that, forever.
 STAMPED_VALUES = (
@@ -165,7 +163,7 @@ def without_stamps(text):
 
 
 def stamped_only(path):
-    """True if path differs from HEAD in nothing but the values stamped here."""
+    """True if path differs from HEAD only in the values stamped here."""
     full = os.path.join(ROOT, path)
     # Only pages carry stamped values, so any change to the stylesheet, the
     # script, the font or a screenshot is a real one.
@@ -173,17 +171,17 @@ def stamped_only(path):
         return False
     head = git("show", f"HEAD:{path}", strip=False, allow_fail=True)
     if head is None:
-        return False  # not in HEAD, so the whole file is new
+        return False  # absent from HEAD, so the whole file is new
     return without_stamps(head) == without_stamps(open(full, encoding="utf-8").read())
 
 
 def uncommitted(relpath):
-    """Paths under relpath that differ from HEAD or are not tracked at all.
+    """Paths under relpath that differ from HEAD or are untracked.
 
-    Two commands rather than `status --porcelain`, whose two column status
-    prefix has to be sliced off each line. These print bare paths, so there is
-    no column to get wrong, and getting it wrong is quiet: it mangles the path,
-    which then looks like a file that is not there.
+    Two commands. `status --porcelain` would need its two column status prefix
+    sliced off each line. These print bare paths, so that slicing step is gone,
+    and a wrong slice is quiet: it mangles the path, which then looks like a
+    missing file.
     """
     changed = git("diff", "--name-only", "HEAD", "--", relpath).splitlines()
     others = git("ls-files", "--others", "--exclude-standard", "--", relpath).splitlines()
@@ -191,7 +189,7 @@ def uncommitted(relpath):
 
 
 def edited_now(relpath):
-    """True if relpath has uncommitted changes that are not this script's own."""
+    """True if relpath has uncommitted changes beyond this script's own stamps."""
     return any(not stamped_only(path) for path in uncommitted(relpath))
 
 
@@ -203,7 +201,7 @@ def last_changed(relpath, today):
         "log", "-1", "--format=%cs", "--invert-grep", f"--grep={STAMP_SUBJECT}", "--", relpath
     )
     # Falls through for a path only ever touched by stamp commits, and then for
-    # one git has never seen, which is a file added but not yet committed.
+    # one unknown to git, which is a file added and still uncommitted.
     return dated or git("log", "-1", "--format=%cs", "--", relpath) or today
 
 
@@ -241,7 +239,7 @@ def iso_date(value, flag):
 
 
 def released():
-    """The version and date already stamped in the site, so a run cannot invent a release."""
+    """The version and date already stamped in the site, so a run reuses a real release."""
     text = open(LLMS, encoding="utf-8").read()
     m = re.search(r"Current release is (\d+\.\d+\.\d+) \((\d{4}-\d{2}-\d{2})\)", text)
     if not m:
@@ -250,7 +248,7 @@ def released():
 
 
 def substitute(text, rules, where):
-    """Apply (pattern, replacement) rules, erroring if a pattern matches nothing."""
+    """Apply (pattern, replacement) rules, erroring on a pattern with zero matches."""
     for pattern, replacement in rules:
         text, n = re.subn(pattern, replacement, text)
         if n == 0:
@@ -325,7 +323,7 @@ def main():
                 # visible version, then the tag in each asset URL, then the file
                 # names, which appear twice each (once as the link target, once
                 # as the code element under it). Each of these replaces every
-                # occurrence, so adding a fourth platform needs no change here.
+                # occurrence, so these same rules stamp a fourth platform's links too.
                 (r"(Version )\d+\.\d+\.\d+", rf"\g<1>{version}"),
                 (r"(releases/download/v)\d+\.\d+\.\d+", rf"\g<1>{version}"),
                 (r"(SidStation-ASID-)\d+\.\d+\.\d+", rf"\g<1>{version}"),
@@ -370,7 +368,7 @@ def main():
         if not args.check:
             open(SITEMAP, "w", encoding="utf-8").write(text)
 
-    # Written whole rather than patched, since it holds nothing but the release.
+    # Written whole, since it holds only the release.
     original = open(LATEST, encoding="utf-8").read() if os.path.exists(LATEST) else ""
     text = latest_json(version)
     if original != text:

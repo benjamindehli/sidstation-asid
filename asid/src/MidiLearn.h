@@ -17,13 +17,14 @@ namespace asid {
 /// controller, while a session may name several for it and keeps them.
 /// Lookups happen on the audio thread and
 /// edits on the message thread, so the table is an array of atomic parameter
-/// pointers that never allocates or locks. Controller moves are not undoable.
+/// pointers that is allocation-free and lock-free. Controller moves stay out of
+/// the undo history.
 /// See AsidProcessor::undo.
 class MidiLearn {
 public:
   static constexpr int kNumControllers = 128;
 
-  /// Controller numbers this will not bind because something already listens
+  /// Controller numbers kept out of binding because something already listens
   /// for them: the mod wheel (1), which scales the LFO depth, and the channel
   /// mode messages (120 to 127). Some hosts send reset all controllers (121) on
   /// stop, which would move a control bound to it.
@@ -33,7 +34,7 @@ public:
 
   // ---- the message thread's side -----------------------------------------
 
-  /// Waits for the next controller that is not reserved and binds it to this
+  /// Waits for the next unreserved controller and binds it to this
   /// parameter. Passing nullptr cancels.
   void arm(juce::RangedAudioParameter *parameter) noexcept {
     arming.store(parameter, std::memory_order_release);
@@ -63,16 +64,16 @@ public:
   /// Takes the message if this map has a use for it.
   ///
   /// @return true when the controller was bound or has just been learned, in
-  ///         which case the caller must not pass it on.
+  ///         which case the caller stops it there.
   bool handle(int controller, int value) noexcept;
 
   // ---- what the host saves ------------------------------------------------
 
   juce::ValueTree toTree() const;
 
-  /// @param owner  where the parameters are looked up by id. An id that no
-  ///               longer exists is dropped, since a session saved by a later
-  ///               build may name controls this one does not have.
+  /// @param owner  where the parameters are looked up by id. An unknown id is
+  ///               dropped, since a session saved by a later build may name
+  ///               controls added after this one.
   void fromTree(const juce::ValueTree &tree, juce::AudioProcessor &owner);
 
   static const juce::Identifier kTreeType;
@@ -84,7 +85,7 @@ private:
   /// Points one controller at a parameter and lets go of every other
   /// controller pointing at it, which is what learning does. The menu shows
   /// one controller per control, so "Bind a different controller" has to
-  /// replace the old one rather than add to it. Safe on the audio thread.
+  /// replace the old one. Safe on the audio thread.
   void take(int controller, juce::RangedAudioParameter *parameter) noexcept;
 
   std::array<std::atomic<juce::RangedAudioParameter *>, kNumControllers>

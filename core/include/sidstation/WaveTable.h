@@ -4,7 +4,8 @@ namespace sidstation {
 
 // Plays back the step POSITION of a per-voice wavetable, the software feature
 // the SidStation and the C64 trackers use to sequence a voice's waveform (and
-// an arpeggio) per frame. The 6581 has no such table; a host clocks this once
+// an arpeggio) per frame. The table lives in software, outside the 6581. A host
+// clocks this once
 // per frame (~50 Hz on PAL) and writes the resulting waveform/frequency to the
 // SID.
 //
@@ -12,7 +13,7 @@ namespace sidstation {
 // parameters. This class only owns the timing: advance one step every `speed`
 // frames and jump back to `loopPoint` at the end.
 //
-// A step can also be given a length in time instead of in frames, which is what
+// A step can also be given a length in time, which is what
 // tempo sync uses (a note division converted to steps per second). The two are
 // alternative clocks for the same position, so the caller picks one per frame
 // and the step, length and loop behaviour is identical either way.
@@ -28,8 +29,8 @@ public:
   void advanceFrame(); // call once per frame; advances the step per `speed`
   // Tempo sync: advance by dtSeconds at stepsPerSecond, stepping each time the
   // accumulated fraction of a step crosses a boundary. The remainder is kept,
-  // so step boundaries do not drift even though the caller's frames land on a
-  // coarser grid than the step length. A non-positive rate holds the step.
+  // so step boundaries stay exact even though the caller's frames land on a
+  // coarser grid than the step length. A zero or negative rate holds the step.
   void advanceSeconds(double dtSeconds, double stepsPerSecond);
 
   int currentStep() const { return active_ ? pos_ : -1; } // -1 when inactive

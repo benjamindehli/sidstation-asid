@@ -23,7 +23,7 @@ enum class ParamKind {
   Enum,       // discrete choice (waveform, LFO type, CTRL source, ...)
 };
 
-// A named value for an Enum parameter. Values can be non-contiguous (e.g. the
+// A named value for an Enum parameter. Values can have gaps (e.g. the
 // oscillator waveform: 1=Triangle, 2=Saw, 4=Pulse, 5=Mixed, 8=Noise), so both
 // the device value and its label are stored.
 struct EnumChoice {

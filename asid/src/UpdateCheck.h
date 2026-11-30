@@ -12,14 +12,14 @@ namespace asid {
 
 /// Whether `candidate` names a release later than `current`.
 ///
-/// Both are dotted numbers, with or without a leading v. Missing components
-/// count as zero. A string that does not parse is never newer.
+/// Both are dotted numbers, optionally with a leading v. Missing components
+/// count as zero. A string that fails to parse gives false.
 bool isNewerVersion(const juce::String &candidate, const juce::String &current);
 
 /// Whether the update check may run, and whether the question has been asked.
 ///
-/// Kept machine-wide in a settings file beside the presets, not in the plugin
-/// state, so a new instance does not ask again.
+/// Kept machine-wide in a settings file beside the presets, outside the plugin
+/// state, so a new instance remembers the answer.
 bool updateCheckAllowed();
 void setUpdateCheckAllowed(bool);
 
@@ -34,20 +34,20 @@ struct ReleaseInfo {
   juce::String url;
 };
 
-/// Where a release's link may lead, and where it goes instead.
+/// Where a release's link may lead, and where it goes otherwise.
 inline constexpr const char *kReleasePages =
     "https://github.com/benjamindehli/sidstation-asid/";
 inline constexpr const char *kLatestRelease =
     "https://github.com/benjamindehli/sidstation-asid/releases/latest";
 
 /// Reads a release description out of the JSON the site publishes.
-/// Returns nothing on anything unexpected. A link outside kReleasePages is
+/// Returns std::nullopt on anything unexpected. A link outside kReleasePages is
 /// replaced by kLatestRelease.
 std::optional<ReleaseInfo> parseReleaseJson(const juce::String &json);
 
 /// Asks the project's site whether there is a newer release.
 ///
-/// Nothing runs and no socket is opened until `start` is called, which the
+/// The thread runs and the socket opens only once `start` is called, which the
 /// editor only does when the setting allows it. The request runs on its own
 /// thread.
 class UpdateCheck final : private juce::Thread {
@@ -59,10 +59,10 @@ public:
   /// listener is called on the message thread only if a newer release is found.
   void start(const juce::String &currentVersion);
 
-  /// Asks the fetch to give up, without waiting for it.
+  /// Asks the fetch to give up, and returns at once.
   ///
-  /// For an editor closing: waiting on the message thread for a socket that is
-  /// not answering would hang the window. The owner joins the thread later.
+  /// For an editor closing: waiting on the message thread for a silent socket
+  /// would hang the window. The owner joins the thread later.
   void cancel();
 
   /// The newer release, if the last check found one.

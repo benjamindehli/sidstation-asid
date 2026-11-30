@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Quick build without CMake. On macOS this links CoreMIDI; elsewhere it builds
-# the dry-run backend (prints messages instead of sending them).
+# Quick build straight from the compiler, skipping CMake. On macOS this links CoreMIDI; elsewhere it builds
+# the dry-run backend (prints the messages it would send).
 set -euo pipefail
 cd "$(dirname "$0")"
 

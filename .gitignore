@@ -42,7 +42,7 @@ DerivedData/
 
 # --- Formatter tooling ---
 # Installed by `make format`; the pinned versions live in package.json and
-# requirements-dev.txt, so these directories are reproducible and not tracked.
+# requirements-dev.txt, so these directories are reproducible and untracked.
 # package-lock.json IS tracked, so npm resolves the same tree everywhere.
 node_modules/
 .venv/
@@ -56,5 +56,5 @@ node_modules/
 /.claude/
 CLAUDE.md
 
-# --- Elektron user manual (copyrighted; do not publish) ---
+# --- Elektron user manual (copyrighted, kept private) ---
 temp/

@@ -23,7 +23,7 @@ class AsidVoicePlayer {
 public:
   AsidVoicePlayer() { reset(); }
 
-  // Restores the default SID state (does not emit anything).
+  // Restores the default SID state, in memory only.
   void reset();
 
   // Messages to send when entering ASID mode (start command + full state) and
@@ -34,20 +34,20 @@ public:
   // Note events return the ASID frames to send. A note-on is a control
   // double-write frame (gate low then high in one frame) that retriggers the
   // envelope atomically, followed by a gate-high flush that makes the unit
-  // apply it without a second retrigger. A note-off is the gate-off plus a
-  // flush. This is robust regardless of other traffic on the wire.
+  // apply it, so the envelope retriggers once. A note-off is the gate-off plus
+  // a flush. This is robust regardless of other traffic on the wire.
   std::vector<Bytes> noteOn(int channel, int midiNote, int velocity);
   std::vector<Bytes> noteOff(int channel, int midiNote);
 
   // Releases every held note (gate-off frames), for when the host stops the
-  // transport mid-note and sends no note-off, which would otherwise hang.
+  // transport mid-note and skips the note-offs. Those notes would hang.
   std::vector<Bytes> allNotesOff();
 
   // A harmless register re-write (sustain/release, unchanged) whose only
   // purpose is to be a following message: the unit applies a note-off's
   // gate-low only when another message arrives behind it, and after a release
-  // the pitch stream has stopped, so nothing flushes it. Sent shortly after a
-  // note-off, this does.
+  // the pitch stream has stopped, so the gate-low would wait. Sent shortly
+  // after a note-off, this frame flushes it.
   Bytes settleFrame(int voice) const;
 
   // Hard restart, to dodge the 6581 ADSR bug on a fast re-attack: a slow
@@ -57,7 +57,7 @@ public:
   // the envelope drains to zero; the caller schedules them a few ms before the
   // note-on (the second frame flushes the first into effect on the
   // one-message-late unit), and the note-on itself restores the real
-  // sustain/release. Does not touch the stored state, so the note-on rewrites
+  // sustain/release. The stored state stays as it is, so the note-on rewrites
   // the true envelope registers.
   std::vector<Bytes> hardRestartFrames(int voice) const;
 
@@ -87,11 +87,11 @@ public:
   // The stored pitch offset (coarse + fine tune) is always folded in too.
   Bytes setPitchMod(int voice, double semitones);
 
-  // Same write, but for an explicit fractional note rather than the sounding
-  // one, so the caller can keep the pitch stream running when no note is held -
-  // during a release tail, where the gate is already low but the envelope is
-  // still fading. Without this the tail freezes at whatever pitch the vibrato
-  // last wrote.
+  // Same write, for an explicit fractional note, so the caller can keep the
+  // pitch stream running after the voice's note has ended, during a release
+  // tail, where the gate is already low and the envelope is still fading. This
+  // keeps the tail moving, where it would otherwise freeze at whatever pitch
+  // the vibrato last wrote.
   Bytes setPitchTo(int voice, double fractionalNote);
 
   // Coarse + fine tune, in semitones (fractional), applied to every note and to
@@ -104,8 +104,8 @@ public:
     return (voice >= 0 && voice <= 2) ? currentNote[voice] : -1;
   }
 
-  // Portamento: the next gate-on gates on at this fractional pitch instead of
-  // the note number, so a glide starts at the held pitch with no jump. The unit
+  // Portamento: the next gate-on gates on at this fractional pitch, so a glide
+  // starts exactly at the held pitch. The unit
   // applies writes one message late, so the note-on itself must carry the start
   // frequency; a trailing override frame would land a frame too late. One-shot.
   void setNextGlideStart(double fractionalNote) {
@@ -131,7 +131,7 @@ private:
   SidState sidState;
   VoiceEngine alloc;
   double clockHz = sid::kClockSidStation;
-  Byte filterRouting = 0; // no voices routed through the filter by default
+  Byte filterRouting = 0; // by default every voice bypasses the filter
   int targetVoice = -1;
   int currentNote[3] = {-1, -1,
                         -1};    // sounding MIDI note per voice, for pitch mod

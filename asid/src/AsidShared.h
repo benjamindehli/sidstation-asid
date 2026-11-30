@@ -7,21 +7,21 @@
 //
 // Note: this works when the instances share a process, which is the normal
 // case for VST3 and in-process AU. A host that sandboxes each plugin instance
-// into its own process would not share this.
+// into its own process gives each instance a copy of its own.
 //
 // Lifetime. Every AsidProcessor holds a juce::SharedResourcePointer to this,
 // so it is made with the first instance and deleted with the last one, which
-// stops the watchdog and MIDI sender threads and closes the MIDI port. It must
-// not have static lifetime. A host may unload the plugin binary while it keeps
-// running (FL Studio and Reaper on Windows do, once no instance is left), and
-// a thread still running in an unloaded binary takes the host down with it.
-// Static destruction is no better: it runs at unload under the Windows loader
+// stops the watchdog and MIDI sender threads and closes the MIDI port. It has
+// to avoid static lifetime. A host may unload the plugin binary while it keeps
+// running (FL Studio and Reaper on Windows do, once the last instance is gone),
+// and a thread still running in an unloaded binary takes the host down with it.
+// Static destruction fails too: it runs at unload under the Windows loader
 // lock, and at macOS process exit after CoreMIDI's Objective-C state is
 // finalized, where closing the MIDI port crashed Logic on quit.
 //
 // SharedResourcePointer avoids both. Its static holds only a weak_ptr, so if a
-// host quits without deleting an instance, this object is never torn down at
-// exit at all, which is what the earlier leaked singleton did on purpose.
+// host quits with an instance still alive, this object stays in place through
+// exit, which is what the earlier leaked singleton did on purpose.
 #pragma once
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -38,7 +38,7 @@ public:
     // Read the shared values and apply them to this instance.
     virtual void sharedUpdated() = 0;
     // Which SID voice this instance drives (0..2), or -1 until it registers
-    // one. It lives on the client, and is atomic, so setting it needs no lock:
+    // one. It lives on the client, and is atomic, so setting it is lock-free:
     // the voice is an automatable parameter, so the audio thread can set it,
     // and the client-list lock is held across sharedUpdated callbacks (see
     // publish).
@@ -64,7 +64,7 @@ public:
   // when a DAW suspends an unselected track's processBlock and its editor timer
   // - releases a voice that stops being reported while a note is held.
   // releaseGen(voice) bumps when it does, so the instance clears its stale note
-  // on resume (no re-gate).
+  // on resume and leaves the voice gated off.
   void reportVoiceNote(int voice, int note, double nowMs) {
     if (voice < 0 || voice > 2)
       return;
@@ -153,16 +153,16 @@ public:
     //
     // Safe to hold here because every other user of this lock does short,
     // callback-free work on the message thread (addClient, removeClient,
-    // usersOnVoice), and nothing on the audio thread takes it at all - which is
+    // usersOnVoice), and the audio thread leaves it alone entirely - which is
     // why setClientVoice moved onto the client as an atomic.
     // juce::CriticalSection is re-entrant, so a client that sets a parameter
     // and comes back round through parameterChanged -> publish on this same
-    // thread does not deadlock; its echo guard (value already equals
+    // thread re-enters it safely; its echo guard (value already equals
     // valueFor(id)) stops it recursing.
     //
     // Indexed loop, re-reading size(): a future client that registers from
-    // inside sharedUpdated would then append rather than invalidate an
-    // iterator.
+    // inside sharedUpdated would then simply append. With an iterator, that
+    // append would invalidate it.
     //
     // Residual trade-off: a host automating a shared parameter calls this on
     // the AUDIO thread, so it can wait on a UI-driven publish that is holding
@@ -270,8 +270,9 @@ public:
   }
 
 private:
-  // Send a repeated, spaced hard gate-off (control register = 0: gate low, no
-  // waveform) so it commits on the SidStation's one-update-per-frame handling.
+  // Send a repeated, spaced hard gate-off (control register = 0: gate low,
+  // waveform bits clear) so it commits on the SidStation's one-update-per-frame
+  // handling.
   void releaseStuckVoice(int voice, double nowMs) {
     voiceNote[voice].store(-1, std::memory_order_relaxed);
     releaseGenV[voice].fetch_add(1, std::memory_order_relaxed);
@@ -295,7 +296,7 @@ private:
   }
 
   static constexpr double kNoteStallMs =
-      180.0; // no report for this long -> release the voice
+      180.0; // unreported for this long -> release the voice
   struct Watchdog : juce::Thread {
     AsidShared &sh;
     explicit Watchdog(AsidShared &s)
@@ -314,7 +315,7 @@ private:
   };
 
   // Guards the client list, and is held across sharedUpdated notifications so a
-  // client cannot be destroyed while one is in flight. Message thread only.
+  // client's destruction waits for one in flight. Message thread only.
   mutable juce::CriticalSection lock;
   juce::Array<Client *> clients;
   // Stuck-note watchdog state (see reportVoiceNote).

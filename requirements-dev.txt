@@ -1,6 +1,6 @@
-# Dev tooling only. The Python here is build and packaging scripts, never
-# anything the plugin loads at runtime, so nothing in this file is a shipping
-# dependency of the plugin.
+# Dev tooling only. The Python here is build and packaging scripts, all run
+# during development, in CI and at release time, so every entry in this file is
+# a dev dependency.
 #
 #   python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 #
@@ -11,16 +11,18 @@
 ruff==0.17.3
 
 # Formats the C++. See .clang-format. This is the LLVM binary shipped as a
-# wheel, which is how it gets pinned without asking everyone to install LLVM.
-# The npm package of the same name is not used: it is stuck on clang-format 15.
+# wheel, which is how it gets pinned through pip, sparing everyone an LLVM install.
+# The npm package of the same name is stuck on clang-format 15, so the wheel is
+# the one used.
 clang-format==23.1.3
 
 # Image tooling. Pillow encodes the responsive screenshot set
 # (packaging/make-screenshots.py) and draws the social card
 # (packaging/make-og.py), which also needs fonttools to read the pixel font.
-# Pillow 11.3 and later can write AVIF without a separate plugin.
+# Pillow 11.3 and later write AVIF on their own.
 pillow==13.0.0
 # Must stay at or above 4.60.2, which fixed CVE-2025-66034, an arbitrary file
-# write reachable through a malicious .designspace file. Nothing here opens one,
-# so that was a dependency alert rather than an exposure.
+# write reachable through a malicious .designspace file. Every script here
+# stays clear of those files, so that was a dependency alert and the scripts were
+# safe.
 fonttools==4.68.0

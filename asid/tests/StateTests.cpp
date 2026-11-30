@@ -71,10 +71,10 @@ static void testParameterLayout() {
 
 // The note division list is APPEND ONLY, because a preset and an automation
 // lane store the choice INDEX. Inserting "1/2T" in the middle would silently
-// move every saved division on every LFO and every wavetable. Nothing in the
-// code can stop that, so this test is the guard: it pins each index to its
-// label and to its length in beats, absolutely rather than relatively, which is
-// what makes an insertion fail here instead of in someone's session.
+// move every saved division on every LFO and every wavetable. This test is the
+// only guard against that: it pins each index to its label and to its length
+// in beats, as absolute values, which is what makes an insertion fail here,
+// before it reaches someone's session.
 static void testDivisionsAreAppendOnly() {
   struct Div {
     const char *label;
@@ -94,14 +94,15 @@ static void testDivisionsAreAppendOnly() {
     CHECK(approxD(AsidProcessor::beatsForDivision(i), expected[i].beats),
           "division index maps to its length in beats");
   }
-  // Out of range falls back to one beat rather than reading past the switch.
+  // Out of range falls back to one beat, which keeps the read inside the
+  // switch.
   CHECK(approxD(AsidProcessor::beatsForDivision(-1), 1.0),
         "a negative division index falls back to 1/4");
   CHECK(approxD(AsidProcessor::beatsForDivision(n), 1.0),
         "a division index past the end falls back to 1/4");
 
-  // Every synced control offers exactly that list, so none of them can drift
-  // onto a hand-written copy of it.
+  // Every synced control offers exactly that list, so every one of them stays
+  // on that single list.
   AsidProcessor p;
   for (const char *id : {"pitchLfoDiv", "pwLfoDiv", "cutLfoDiv", "wtDiv"}) {
     auto *c = choiceOf(p, id);
@@ -147,8 +148,8 @@ static void testModClockIntervals() {
   }
 }
 
-// Wavetable tempo sync. The id is wtTempoSync and NOT wtSync, because
-// wtSync0..7 are the per-step SID hard-sync bits: two unrelated things one
+// Wavetable tempo sync. The id is wtTempoSync, because wtSync0..7 are the
+// per-step SID hard-sync bits, and wtSync would put two unrelated things one
 // letter apart.
 static void testWavetableSyncParams() {
   AsidProcessor p;
@@ -174,7 +175,7 @@ static void testWavetableSyncParams() {
   }
 }
 
-// A preset written before tempo sync existed has no wtTempoSync or wtDiv in it.
+// A preset written before tempo sync existed lacks wtTempoSync and wtDiv.
 // Loading one has to leave sync OFF, so an old patch sounds as it did, which is
 // the claim the changelog makes. loadPreset defaults everything first for
 // exactly this reason, and this is the test that it keeps doing so.
@@ -309,8 +310,8 @@ static void testPresetRoundTrip() {
 }
 
 // A preset name becomes a filename, and juce::File::getChildFile honours "../"
-// and absolute paths, so the name has to be reduced to something that cannot
-// escape the presets folder. The typed name and the stored name may therefore
+// and absolute paths, so the name has to be reduced to something that stays
+// inside the presets folder. The typed name and the stored name may therefore
 // differ.
 static void testPresetNameSanitising() {
   for (const char *hostile :
@@ -376,7 +377,7 @@ static void testSharedStateLifetime() {
 }
 
 // Deciding whether a release is newer, and reading the feed that says so. The
-// fetch needs a network and is not exercised here. A comparison that comes out
+// fetch needs a network and stays out of this test. A comparison that comes out
 // backwards nags every user, and one that is too eager treats a malformed feed
 // as an upgrade.
 static void testUpdateCheck() {
@@ -442,8 +443,8 @@ static juce::Button *buttonTitled(juce::Component &root,
 
 // The preset bar asks once whether to check for a new version, and the version
 // at its end says when one is out. Run against the machine's own settings, so
-// each is put back as it was found. "Yes" is never pressed, since that would
-// reach the network.
+// each is put back as it was found. The test leaves "Yes" unpressed, since
+// that would reach the network.
 static void testUpdateQuestion() {
   const bool allowedBefore = asid::updateCheckAllowed();
   const bool offeredBefore = asid::updateCheckOffered();
@@ -528,9 +529,9 @@ static void testUpdateQuestion() {
         "and the machine's own answers are put back");
 }
 
-// The edit history records what a person does and nothing else: one step per
-// gesture, one per preset load or Init, never automation, never the voice
-// assignment, and nothing from before a restored session.
+// The edit history records what a person does, and only that: one step per
+// gesture, one per preset load or Init. Automation, the voice assignment and
+// anything from before a restored session stay out of it.
 static void gesture(AsidProcessor &p, const juce::String &id, float v) {
   if (auto *q = p.state().getParameter(id)) {
     q->beginChangeGesture();
@@ -544,7 +545,7 @@ static void testEditHistory() {
     AsidProcessor p;
     CHECK(!p.canUndo() && !p.canRedo(), "a new instance has no history");
 
-    setNorm(p, "attack", 0.6f); // as automation does, with no gesture
+    setNorm(p, "attack", 0.6f); // as automation does, outside a gesture
     CHECK(!p.canUndo(), "automation is not recorded");
 
     const float before = norm(p, "attack");
@@ -570,7 +571,7 @@ static void testEditHistory() {
       CHECK(approx(norm(p, "attack"), after), "and leaves the earlier step");
     }
 
-    // Which voice the instance drives is not part of the sound.
+    // Which voice the instance drives is separate from the sound.
     while (p.canUndo())
       p.undo();
     gesture(p, "asidVoice", 1.0f);
@@ -687,9 +688,10 @@ static void testWindowSize() {
   }
 }
 
-// MIDI Learn: a right-click arms a control, the next controller that is not
-// reserved binds to it without moving it, later moves of that controller set
-// it, the binding is kept with the session, and none of it is an undo step.
+// MIDI Learn: a right-click arms a control, the next unreserved controller
+// binds to it and leaves its value as it is, later moves of that controller set
+// it, the binding is kept with the session, and all of it stays out of the undo
+// history.
 static void sendCc(AsidProcessor &p, int cc, int value) {
   juce::AudioBuffer<float> audio(2, 64);
   juce::MidiBuffer midi;
@@ -768,7 +770,7 @@ static void testMidiLearn() {
     CHECK(header && forget, "a bound control names its CC and can forget it");
   }
 
-  // The window: a right-click opens the menu instead of moving the control,
+  // The window: a right-click opens the menu and leaves the control as it is,
   // and the bar says what it waits for.
   {
     const bool offeredBefore = asid::updateCheckOffered();
@@ -860,12 +862,13 @@ static void testMidiLearn() {
 }
 
 // A screen reader announces a control by its title (a button by its text when
-// it has none), so every control needs one, and no two may share it: three
-// sliders all called "Rate" leave a listener no better off. Parameter-bound
-// controls take their parameter's name, which hosts already need unique.
+// it has none), so every control needs one, and each must be unique: three
+// sliders all called "Rate" are impossible for a listener to tell apart.
+// Parameter-bound controls take their parameter's name, which hosts already
+// need unique.
 static void testEveryControlIsNamed() {
-  // With the update question answered, so the preset bar shows its controls
-  // rather than the question. Put back afterwards, since it is machine-wide.
+  // With the update question answered, so the preset bar shows its controls.
+  // Put back afterwards, since it is machine-wide.
   const bool offeredBefore = asid::updateCheckOffered();
   asid::setUpdateCheckOffered(true);
   AsidProcessor p;
@@ -881,9 +884,10 @@ static void testEveryControlIsNamed() {
 
   std::function<void(juce::Component &)> walk = [&](juce::Component &c) {
     for (auto *child : c.getChildren()) {
-      // Hidden by itself, not by a parent: a control that is never shown,
-      // like the slider that carries the tempo behind its text field.
-      // Controls on other tabs count, since their page is what is hidden.
+      // Hidden by its own flag, apart from its parent's: a control that stays
+      // hidden for good, like the slider that carries the tempo behind its text
+      // field. Controls on other tabs count, since their page is what is
+      // hidden.
       const bool control = dynamic_cast<juce::Slider *>(child) != nullptr ||
                            dynamic_cast<juce::Button *>(child) != nullptr ||
                            dynamic_cast<juce::ComboBox *>(child) != nullptr ||
@@ -928,7 +932,7 @@ static void testEveryControlIsNamed() {
 int main() {
   juce::ScopedJuceInitialiser_GUI
       juceInit;              // message manager, needed by JUCE classes
-  testSharedStateLifetime(); // first, while no instance exists
+  testSharedStateLifetime(); // first, before any instance exists
   testParameterLayout();
   testDivisionsAreAppendOnly();
   testModClockIntervals();

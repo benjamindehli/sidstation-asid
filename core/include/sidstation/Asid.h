@@ -3,8 +3,8 @@
 // On the user's firmware (OS 1.11 R34) Direct Program is dead, but ASID mode
 // works. ASID bypasses the SidStation patch engine and writes the raw SID chip
 // registers, which gives direct control of everything the chip can do,
-// including the parameters CC cannot reach (waveform, resonance, filter mode),
-// and true independent per-voice play, since each SID voice has its own
+// including the parameters beyond the reach of CC (waveform, resonance, filter
+// mode), and true independent per-voice play, since each SID voice has its own
 // frequency and gate.
 //
 // Frame (confirmed against the Jouni Paulus spec and the vap decoder):
@@ -34,7 +34,7 @@ constexpr Byte kLowPass = 0x10, kBandPass = 0x20, kHighPass = 0x40,
 
 // Combine the four waveform toggles into the control-register waveform bits.
 // The bits OR together, but on the 6581 noise silences/locks the others, so
-// noise is exclusive. Returns 0 (a silent voice) when nothing is selected.
+// noise is exclusive. Returns 0 (a silent voice) when all four are off.
 inline Byte waveformBits(bool triangle, bool saw, bool pulse, bool noise) {
   if (noise)
     return kNoise;
@@ -42,8 +42,8 @@ inline Byte waveformBits(bool triangle, bool saw, bool pulse, bool noise) {
                            (pulse ? kPulse : 0));
 }
 
-// The SidStation clocks its 6581 at 1 MHz, not at a C64 rate. Converting
-// notes on the PAL clock plays every note about 26 cents sharp.
+// The SidStation clocks its 6581 at 1 MHz. Converting notes on the C64 PAL
+// clock plays every note about 26 cents sharp.
 constexpr double kClockSidStation = 1000000.0;
 constexpr double kClockPal = 985248.0;
 constexpr double kClockNtsc = 1022727.0;
@@ -106,8 +106,8 @@ struct SidWrite {
   Byte value;
 };
 
-// Maps a SID register (0x00..0x18) to its primary ASID slot id, or -1 if the
-// register is not writable via ASID.
+// Maps a SID register (0x00..0x18) to its primary ASID slot id, or -1 for a
+// register outside the ASID slots.
 int asidSlotForRegister(Byte reg);
 
 // ASID messages.
@@ -120,9 +120,8 @@ Bytes encodeAsidUpdate(const std::vector<SidWrite> &writes);
 // primary slot (22/23/24) then its secondary slot (25/26/27), which the unit
 // applies in order within the single frame. A note-on passes gate low then high
 // to retrigger the envelope atomically; a note-off passes gate low twice for a
-// robust release. This double-write path is applied reliably by the unit where
-// a plain single control write is not. `otherWrites` carries any other
-// registers.
+// robust release. The unit applies this double-write path reliably, and a plain
+// single control write unreliably. `otherWrites` carries any other registers.
 Bytes encodeAsidDoubleControl(int voice, Byte controlFirst, Byte controlSecond,
                               const std::vector<SidWrite> &otherWrites);
 

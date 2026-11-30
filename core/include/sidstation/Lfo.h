@@ -1,6 +1,6 @@
 // Plugin-side low-frequency oscillator.
 //
-// The SID chip has no LFOs of its own, so movement like pulse-width modulation
+// LFOs sit outside the SID chip, so movement like pulse-width modulation
 // has to be generated here and streamed to a register over ASID. This is that
 // generator: a bipolar waveform in [-1, 1] that the caller advances, either
 // free-running at a rate in Hz or phase-locked to the host timeline for tempo
@@ -32,9 +32,9 @@ public:
   // Tempo sync: set the position from the song, in CYCLES (song position
   // divided by the note division), so 4.25 means "a quarter into cycle 4". The
   // fractional part becomes the phase; the integer part is kept as the cycle
-  // index, which is what lets a cycle boundary be counted rather than guessed.
+  // index, which is what lets a cycle boundary be counted exactly.
   // Crossing boundaries forward advances the random endpoints; jumping backward
-  // (the transport looping) does not.
+  // (the transport looping) keeps them.
   void setPhase(double cyclePosition);
 
   double phase() const { return ph; }
@@ -55,7 +55,7 @@ private:
   LfoShape shape = LfoShape::Sine;
   double ph = 0.0;
   // Tempo sync only: the last cycle index seen, so boundaries can be counted
-  // from the song position instead of inferred from the phase going backwards.
+  // from the song position.
   double cycle = 0.0;
   bool cycleLocked =
       false; // false until the first setPhase establishes a cycle

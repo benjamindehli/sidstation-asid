@@ -25,7 +25,7 @@ juce::Rectangle<int> colOf(juce::Rectangle<int> row, int i, int n) {
 // One uniform control height for every bar, button, toggle and menu.
 constexpr int kCtrlH = 30;
 // The max width a single control fills, so a control alone in a wide column
-// does not stretch absurdly (it still shrinks to fit narrow columns).
+// keeps a sensible width (it still shrinks to fit narrow columns).
 constexpr int kCtrlWMax = 200;
 // A value bar centred in a column (the label is drawn inside the bar now).
 void knobInCol(juce::Rectangle<int> col, juce::Slider &s) {
@@ -39,9 +39,10 @@ void toggleInCol(juce::Rectangle<int> col, juce::ToggleButton &b) {
 }
 
 // The wavetable Rate hint, in its two forms. Held as strings so the enablement
-// pass can swap them by refcount instead of building one every tick. The second
-// one is the warning: a synced step shorter than one tick of the modulation
-// clock cannot be written, because the table crosses whole steps between ticks.
+// pass can swap them by refcount, which is cheaper than building one every
+// tick. The second one is the warning: a synced step shorter than one tick of
+// the modulation clock gets skipped, because the table crosses whole steps
+// between ticks.
 const juce::String kWtRateHint =
     "How long a step lasts: frames per step, or the note division when Sync is "
     "on.";
@@ -56,11 +57,11 @@ void AsidEditor::setupKnob(juce::Component &parent, juce::Slider &s,
                            const juce::String &paramId,
                            std::unique_ptr<SliderAtt> &att) {
   // A horizontal value bar with its name drawn inside (see drawLinearSlider),
-  // so knobs, buttons and menus are all one uniform-height control. No caption
-  // label.
+  // so knobs, buttons and menus are all one uniform-height control. The name
+  // inside takes the place of a caption label.
   s.setSliderStyle(juce::Slider::LinearHorizontal);
   s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0,
-                    0); // value shown in a popup bubble instead
+                    0);                        // value shown in a popup bubble
   s.setPopupDisplayEnabled(true, false, this); // value bubble while dragging
   s.setName(name);                             // drawn inside the bar
   s.addMouseListener(&sliderHover,
@@ -74,7 +75,7 @@ void AsidEditor::setupKnob(juce::Component &parent, juce::Slider &s,
 // LFO's Rate to its Division, the wavetable's Rate to its Division), and the
 // default has to move with them: the reset value is a number in the bound
 // parameter's own range, so leaving it behind resets a division to a leftover
-// from the Hz range. Same reason the attachment is rebuilt rather than reused.
+// from the Hz range. Same reason the attachment is rebuilt each time.
 void AsidEditor::nameAfter(juce::Component &c, const juce::String &paramId) {
   if (auto *p = state.getParameter(paramId))
     c.setTitle(p->getName(64));
@@ -96,8 +97,7 @@ void AsidEditor::setupSwitch(juce::ToggleButton &segA, juce::ToggleButton &segB,
   segA.setButtonText(labelA);
   segB.setButtonText(labelB);
   for (auto *b : {&segA, &segB}) {
-    b->setClickingTogglesState(
-        false); // the parameter drives the state, not the click
+    b->setClickingTogglesState(false); // the parameter alone drives the state
     oscPage.addAndMakeVisible(*b);
   }
   // A 2-value switch: clicking either segment flips to the other value. State
@@ -122,7 +122,7 @@ void AsidEditor::setupSwitch(juce::ToggleButton &segA, juce::ToggleButton &segB,
 }
 
 // Resolves the parameters the enablement pass reads, once. All the id building
-// happens here rather than at 10 Hz.
+// happens here, outside the 10 Hz pass.
 void AsidEditor::buildParamRefs() {
   auto at = [this](const juce::String &id) {
     auto *p = state.getRawParameterValue(id);
@@ -292,7 +292,7 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
   presetBox.setTextWhenNothingSelected("(unsaved)");
   presetBox.onChange = [this] {
     if (presetBox.getSelectedId() >=
-        1) // a listed preset chosen (not just typed text)
+        1) // a listed preset chosen (typed text gives id 0)
       proc.recordEdit("Load preset", [this, name = presetBox.getText()] {
         proc.loadPreset(name);
       });
@@ -303,8 +303,8 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
   presetNextBtn.onClick = [this] { cyclePreset(1); };
   addAndMakeVisible(presetSaveBtn);
   presetSaveBtn.onClick = [this] {
-    // Show the name it was stored under, not what was typed: savePreset
-    // sanitises the name into a legal filename, so the two can differ.
+    // Show the name it was stored under: savePreset sanitises the name into a
+    // legal filename, so it can differ from what was typed.
     if (proc.savePreset(presetBox.getText()))
       refreshPresets(proc.currentPreset());
   };
@@ -330,7 +330,7 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
       hints.bubble.setVisible(false); // dismiss any showing hint
   };
   // The bar sits on the dark strip outside the C64 screen, so give its controls
-  // a neutral look rather than the Commodore styling: an almost-grayscale
+  // a neutral look, apart from the Commodore styling: an almost-grayscale
   // palette with the same faint blue lean as the #191a1b background (each
   // channel is green = red + 1, blue = red + 2).
   auto greyTint = [](int r) {
@@ -360,8 +360,7 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
     c->setLookAndFeel(&barLnF);
   presetBox.setLookAndFeel(&barLnF);
   // The version, at the right end of the preset bar. The bar is the plugin's
-  // own chrome rather than part of the C64 screen, so it uses the bar's font,
-  // not the pixel font.
+  // own chrome, outside the C64 screen, so it uses the bar's font.
   versionTag.setLookAndFeel(&barLnF);
   versionTag.setTitle("Version " SID_ASID_VERSION);
   versionTag.onClick = [this] { showUpdateMenu(); };
@@ -380,8 +379,8 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
   }
   updateYes.setTitle("Check for a new version");
   updateNotNow.setTitle("Do not check for a new version");
-  // Marked only when answered, so a window nobody looks at, as when a host
-  // scans its plugins, does not use the question up.
+  // Marked only when answered, so the question survives a window that opens
+  // unseen, as when a host scans its plugins.
   updateYes.onClick = [this] {
     asid::setUpdateCheckOffered(true);
     asid::setUpdateCheckAllowed(true);
@@ -404,8 +403,8 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
   learnCancel.onClick = [this] { proc.midiLearn.arm(nullptr); };
   addChildComponent(learnCancel);
 
-  // Names for screen readers on the controls no parameter names (the rest are
-  // named by attach and bindKnob).
+  // Names for screen readers on the controls the parameters leave unnamed (the
+  // rest are named by attach and bindKnob).
   presetBox.setTitle("Preset");
   presetPrevBtn.setTitle("Previous preset");
   presetNextBtn.setTitle("Next preset");
@@ -481,7 +480,8 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
     voiceSwitch.repaint();
   };
   // Hover an in-use voice cell: show a bubble hint (BubbleMessageComponent,
-  // which works where TooltipWindow did not). Leaving the cell hides it.
+  // which shows inside a DAW, where TooltipWindow stays hidden). Leaving the
+  // cell hides it.
   voiceSwitch.onHover = [this](int cell) {
     if (cell >= 0 && cell < 3 && voiceSwitch.usedByOther[cell]) {
       const auto sw = voiceSwitch.getBounds();
@@ -512,7 +512,7 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
   modRateAtt = attach<ComboAtt>("modRate", modRateBox);
 
   // ---- OSC page: Oscillator, Glide ---- (waveform toggles are self-labelled
-  // buttons now, so no "Waveform" caption).
+  // buttons, which makes a "Waveform" caption redundant).
   for (auto *b :
        {&waveTriButton, &waveSawButton, &wavePulseButton, &waveNoiseButton})
     oscPage.addAndMakeVisible(*b);
@@ -564,7 +564,7 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
   // ---- SHARED page: Filter (with Cutoff Mod) and Master ----
   // Filter Active: one checkbox per voice, all shared, so any instance can
   // route any voice. Filter Mode: LP/BP/HP, combinable.
-  const char *voiceNames[3] = {"V1", "V2", "V3"}; // self-labelled, no caption
+  const char *voiceNames[3] = {"V1", "V2", "V3"}; // self-labelled, caption-free
   const char *filtIds[3] = {"filt1", "filt2", "filt3"};
   for (int i = 0; i < 3; ++i) {
     filtButtons[i].setButtonText(voiceNames[i]);
@@ -689,11 +689,11 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
   addChildComponent(
       voiceBubble); // above the overlay; shown on demand by the hover handler
 
-  // Hover hints on the non-obvious controls (bubble sits above the overlay).
+  // Hover hints on the less obvious controls (bubble sits above the overlay).
   hints.host = this;
   hints.bubble.setInterceptsMouseClicks(false, false);
   addChildComponent(hints.bubble);
-  // Bubble side, chosen so edge controls do not clip off the window.
+  // Bubble side, chosen so hints for edge controls stay inside the window.
   const int above = juce::BubbleComponent::above,
             below = juce::BubbleComponent::below;
   const int left = juce::BubbleComponent::left,
@@ -807,16 +807,16 @@ AsidEditor::AsidEditor(AsidProcessor &p) : proc(p), state(p.state()) {
 AsidEditor::~AsidEditor() {
   stopTimer();
   proc.windowClosing();
-  // A controller moved after the window closed would bind with nothing on
-  // screen to say so.
+  // A controller moved after the window closed would bind unseen, with the
+  // window gone.
   proc.midiLearn.arm(nullptr);
-  // The fetch belongs to the processor and outlives this window, so it is only
-  // told to give up here, never waited for on the message thread.
+  // The fetch belongs to the processor and outlives this window, so here it is
+  // only told to give up, and the message thread moves on at once.
   proc.updates().cancel();
   proc.updates().setListener(nullptr);
   // Detach our chrome look-and-feel from the standalone window before it (or
-  // we) go away, so the window is not left pointing at a destroyed editor's
-  // context.
+  // we) go away, so the window stops pointing at this editor's context before
+  // it is destroyed.
   if (auto *dw = findParentComponentOfClass<juce::DocumentWindow>())
     if (&dw->getLookAndFeel() == &windowChromeLnF())
       dw->setLookAndFeel(nullptr);
@@ -899,12 +899,13 @@ void AsidEditor::updateEnablement() {
   const bool wtSynced = boolOf(pr.wtTempoSync);
   if ((wtSynced ? 1 : 0) != wtSpeedMode)
     configureWtSpeedKnob(wtSynced);
-  // A synced step shorter than one modulation tick cannot all be played: the
-  // table crosses whole steps between ticks and those steps never reach the
-  // chip. The threshold is the tick itself, since above it every step gets a
-  // tick of its own. Tempo can move under the plugin, so this is re-checked
-  // here rather than only when a control changes, and it says so on the Rate
-  // knob instead of letting steps go missing silently.
+  // A table of synced steps shorter than one modulation tick plays only in
+  // part: the table crosses whole steps between ticks and those steps are
+  // skipped on the way to the chip. The threshold is the tick itself, since
+  // above it every step gets a tick of its own. Tempo can move under the
+  // plugin, so this is re-checked here on every pass as well as when a control
+  // changes, and it shows a warning on the Rate knob, so the missing steps are
+  // announced.
   const double bpm =
       proc.hostBpm() > 0.0 ? proc.hostBpm() : (double)intOf(pr.bpm);
   const double stepMs = AsidProcessor::beatsForDivision(intOf(pr.wtDiv)) *
@@ -947,7 +948,7 @@ void AsidEditor::updateEnablement() {
   }
 
   // Re-bind each LFO's rate knob when its Tempo Sync toggles (free Hz vs the
-  // stepped tempo division). Only on change, so it does not thrash every tick.
+  // stepped tempo division). Only on change, so each tick stays cheap.
   for (auto *u : {&pitchLfoUi, &pwLfoUi, &cutLfoUi}) {
     const bool synced = boolOf(u->syncPtr);
     if ((synced ? 1 : 0) != u->rateMode)
@@ -993,7 +994,7 @@ void AsidEditor::updateEnablement() {
   if (hostDriven) {
     const int r = juce::roundToInt(hb);
     const bool whole =
-        hb - r < 0.05 && r - hb < 0.05; // show "120", not "120.0"
+        hb - r < 0.05 && r - hb < 0.05; // show a whole tempo as "120"
     bpmField.setText(whole ? juce::String(r) : juce::String(hb, 1),
                      juce::dontSendNotification);
   } else if (!bpmField.isBeingEdited()) {
@@ -1001,19 +1002,19 @@ void AsidEditor::updateEnablement() {
                      juce::dontSendNotification);
   }
 
-  // Decay does nothing audible at full sustain, and a high decay there is what
+  // Decay is inaudible at full sustain, and a high decay there is what
   // makes notes drop out on the unit, so the processor sends decay 0 while
-  // sustain is 15 (see applyControlChanges). Grey the knob to show it is not in
-  // play, but do NOT write the parameter: the disabled bar draws no value at
-  // all, so the stored decay is invisible either way, and zeroing it here threw
+  // sustain is 15 (see applyControlChanges). Grey the knob to show it is out of
+  // play, and leave the parameter as it is: the disabled bar hides its value,
+  // so the stored decay is invisible either way, and zeroing it here threw
   // the user's setting away for good and rewrote it inside presets that carried
   // sustain 15.
   const bool sustainMax = intOf(pr.sustain) == 15;
   decayKnob.setEnabled(!sustainMax);
 
   // Shape doubles as on/off, so reflect each LFO's On + Shape into its
-  // selector. Never grey the selector itself, or the LFO could not be switched
-  // back on.
+  // selector. Keep the selector itself enabled, so the LFO can always be
+  // switched back on.
   for (auto *u : {&pitchLfoUi, &pwLfoUi, &cutLfoUi}) {
     const bool on = boolOf(u->onPtr);
     const int wantId = on ? intOf(u->shapePtr) + 2 : 1;
@@ -1102,7 +1103,8 @@ void AsidEditor::paint(juce::Graphics &g) {
   // MIDI load meter: segmented blocks lit to the current fraction. The top
   // fifth turns white as a warning; over 100% every block is white (overload).
   if (!meterArea.isEmpty()) {
-    // A flat field holding the segments, no border (matching the other fields).
+    // A flat, borderless field holding the segments (matching the other
+    // fields).
     g.setColour(SidLookAndFeel::fieldFill());
     g.fillRect(meterArea);
     auto inner = meterArea.reduced(2);
@@ -1131,8 +1133,9 @@ void AsidEditor::parentHierarchyChanged() {
   if (proc.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
     return;
   // Do it asynchronously and preserve the window bounds: swapping a
-  // DocumentWindow's look-and-feel while it is still mid-setup (editor not yet
-  // sized) makes it fit to a zero-size content and collapse to a tiny square.
+  // DocumentWindow's look-and-feel while it is still mid-setup (before the
+  // editor is sized) makes it fit to a zero-size content and collapse to a tiny
+  // square.
   juce::Component::SafePointer<AsidEditor> self(this);
   juce::MessageManager::callAsync([self] {
     if (self == nullptr)
@@ -1188,7 +1191,7 @@ void AsidEditor::resized() {
 
   const auto content = getLocalBounds().withTrimmedTop(kPresetBarH);
   overlayComp.setBounds(
-      content); // overlay stays on the 720x540 region, never stretched
+      content); // overlay stays on the 720x540 region at its own size
   auto area = innerArea(); // 672 x 480 padded area inside the dark screen
   auto titleRow = area.removeFromTop(34);
   title.setBounds(titleRow); // full width, text centred
@@ -1221,14 +1224,15 @@ void AsidEditor::resized() {
   meterArea = header.removeFromTop(24);
   area.removeFromTop(8);
 
-  // Tabs: four 168px cells filling the 672px width, no gap (colour marks the
-  // active one, like the dual buttons).
+  // Tabs: four 168px cells filling the 672px width edge to edge (colour marks
+  // the active one, like the dual buttons).
   auto tabs = area.removeFromTop(30);
   oscTabBtn.setBounds(tabs.removeFromLeft(168));    // VOICE
   waveTabBtn.setBounds(tabs.removeFromLeft(168));   // WAVETABLE
   ampModTabBtn.setBounds(tabs.removeFromLeft(168)); // MODULATION
   sharedTabBtn.setBounds(tabs.removeFromLeft(168)); // GLOBAL
-  // No gap here: each page adds its own space above its first section title.
+  // The tabs meet the page directly: each page adds its own space above its
+  // first section title.
 
   // All pages fill the same area; each lays out in its own local coords.
   oscPage.setBounds(area);
@@ -1243,7 +1247,7 @@ void AsidEditor::resized() {
 
 void AsidEditor::layoutOscPage(juce::Rectangle<int> area) {
   // Fixed grid, full inner width (672): controls span the padded dark screen
-  // with no extra side inset. Heights are the uniform control height; gaps are
+  // edge to edge. Heights are the uniform control height; gaps are
   // 8 px vertical, 24 px between groups. The block is centred vertically in the
   // page.
   const int H = kCtrlH, vg = 8, hg = 24, titleH = 22, sabove = 24;
@@ -1252,7 +1256,7 @@ void AsidEditor::layoutOscPage(juce::Rectangle<int> area) {
 
   auto laySwitchAt = [](juce::Rectangle<int> r, juce::ToggleButton &a,
                         juce::ToggleButton &b) {
-    const int half = r.getWidth() / 2; // two flush halves, no gap
+    const int half = r.getWidth() / 2; // two flush halves
     a.setBounds(r.getX(), r.getY(), half, r.getHeight());
     b.setBounds(r.getX() + half, r.getY(), r.getWidth() - half, r.getHeight());
   };
@@ -1379,8 +1383,8 @@ void AsidEditor::layoutWavePage(juce::Rectangle<int> area) {
   area.removeFromTop(sabove); // 24px above the WAVETABLE title (from the tabs)
   { // WAVETABLE config: On, Sync, Rate, Length, Loop. Five columns in the
     // same single row (134px each), so the section keeps its height and STEPS
-    // below it does not move. Box wraps title + one row tightly (no extra
-    // bottom padding) so STEPS sits a clean 24px below, like other sections.
+    // below it stays in place. Box wraps title + one row tightly so STEPS sits
+    // a clean 24px below, like other sections.
     auto box = area.removeFromTop(titleH + H);
     wtConfigGroup.setBounds(box);
     auto c = box.withTrimmedTop(titleH);
@@ -1405,7 +1409,7 @@ void AsidEditor::layoutWavePage(juce::Rectangle<int> area) {
     const int pwX = cx(7), arpX = pwX + pwW + 24; // 456, 576
     // Header row: labels are 52px wide (wider than the 32px box) and centred on
     // each box, so a 3-char label ("Tri") fits by spilling into the 24px gaps.
-    // Columns are 56px apart, so neighbours never overlap.
+    // Columns are 56px apart, so neighbours stay clear of each other.
     auto head = c.removeFromTop(16);
     auto headAt = [&](juce::Label &lbl, int col) {
       lbl.setBounds(cx(col) + box / 2 - 26, head.getY(), 52, head.getHeight());
@@ -1418,8 +1422,8 @@ void AsidEditor::layoutWavePage(juce::Rectangle<int> area) {
     wtPwHead.setBounds(pwX, head.getY(), pwW, head.getHeight());
     wtArpHead.setBounds(arpX, head.getY(), 96, head.getHeight());
     c.removeFromTop(4);
-    // Step rows are shorter than the standard control height, hence their own
-    // height and gap rather than the page's H / vg.
+    // Step rows are shorter than the standard control height, hence a height
+    // and gap of their own, separate from the page's H / vg.
     const int rowH = 24, rowGap = 4;
     for (int i = 0; i < steps; ++i) {
       if (i > 0)

@@ -6,7 +6,8 @@ void AsidVoicePlayer::reset() {
   alloc.reset();
   sidState = SidState{};
   for (int v = 0; v < 3; ++v) {
-    sidState.setWaveform(v, sid::kSaw); // clear tone, no pulse-width dependency
+    sidState.setWaveform(v,
+                         sid::kSaw); // clear tone, independent of pulse width
     sidState.setPulseWidth(
         v, 0x800); // 50% in case the waveform is changed to pulse
     sidState.setAttackDecay(v, 0, 0);     // fast on
@@ -14,13 +15,13 @@ void AsidVoicePlayer::reset() {
   }
   sidState.setCutoff(2047); // filter wide open
   sidState.setResonanceRouting(0, filterRouting);
-  sidState.setModeVolume(0, 15); // full volume, no filter mode
+  sidState.setModeVolume(0, 15); // full volume, filter mode bits clear
 }
 
 std::vector<Bytes> AsidVoicePlayer::start() {
-  // Do NOT send the ASID start command (F0 2D 4C). The user enters ASID from
-  // the front panel, and this way one instance's start does not disturb the
-  // other voices. Send this voice's setup (or all three) plus the shared
+  // Leave the ASID start command (F0 2D 4C) to the user, who enters ASID from
+  // the front panel. This way one instance's start leaves the other voices
+  // undisturbed. Send this voice's setup (or all three) plus the shared
   // filter and volume registers, as a partial update.
   std::vector<SidWrite> w;
   auto addVoice = [&](int v) {
@@ -39,9 +40,9 @@ std::vector<Bytes> AsidVoicePlayer::start() {
 }
 
 std::vector<Bytes> AsidVoicePlayer::stop() {
-  // Only silence the voices. Do NOT send the ASID stop command (F0 2D 4D):
-  // on OS 1.11 R34 it puts the unit in a bad state (blank screen, needs a
-  // power cycle). The user exits ASID mode from the front panel instead.
+  // Silence the voices and stop there. On OS 1.11 R34 the ASID stop command
+  // (F0 2D 4D) puts the unit in a bad state (blank screen, needs a power
+  // cycle), so the user exits ASID mode from the front panel.
   std::vector<SidWrite> w;
   for (int v = 0; v < 3; ++v) {
     sidState.setGate(v, false);
@@ -59,7 +60,7 @@ Bytes AsidVoicePlayer::frameForAction(const VoiceAction &a) {
   if (a.gateOn) {
     currentNote[a.oscillator] = a.midiNote; // remember for pitch modulation
     // Gate on at the glide start pitch when portamento asked for one, else at
-    // the note. One-shot: it must ride on this note-on frame, not a later one.
+    // the note. One-shot: it must ride on this note-on frame itself.
     const double startNote =
         (nextGlideStart >= 0.0) ? nextGlideStart : a.midiNote;
     nextGlideStart = -1.0;
@@ -67,8 +68,8 @@ Bytes AsidVoicePlayer::frameForAction(const VoiceAction &a) {
                           sidFrequency(startNote + pitchOffset, clockHz));
     if (!a.retrigger) {
       // True legato: leave the gate high and the envelope running, just move
-      // the pitch. No control double-write, so the ADSR rate counter is never
-      // reloaded and a legato note can never stall into silence.
+      // the pitch. Only the frequency is written, so the ADSR rate counter
+      // keeps its count and a legato note always keeps sounding.
       return encodeAsidUpdate(
           {{static_cast<Byte>(base + 0), sidState.reg[base + 0]},
            {static_cast<Byte>(base + 1), sidState.reg[base + 1]}});
@@ -87,7 +88,7 @@ Bytes AsidVoicePlayer::frameForAction(const VoiceAction &a) {
   }
   // Release through the same double-control path (gate low in both slots) so it
   // is applied as reliably as the note-on, even under a heavy pitch stream.
-  currentNote[a.oscillator] = -1; // nothing sounding, no pitch mod
+  currentNote[a.oscillator] = -1; // voice released, pitch mod off
   const Byte gateLow =
       static_cast<Byte>(sidState.control(a.oscillator) & ~sid::kGate);
   sidState.setGate(a.oscillator, false);
@@ -106,7 +107,7 @@ AsidVoicePlayer::frameSequence(const std::vector<VoiceAction> &actions) {
       continue;
     // The unit applies each write only when the next message arrives, so add
     // a flush: re-write the control register at its current value. After an
-    // attack that is gate high (no second edge, so no double retrigger); after
+    // attack that is gate high (the gate stays high, so one retrigger); after
     // a release it is a second gate-off. Either way the main frame applies.
     const int base = SidState::voiceBase(a.oscillator);
     frames.push_back(encodeAsidUpdate(
@@ -129,11 +130,11 @@ std::vector<Bytes> AsidVoicePlayer::hardRestartFrames(int voice) const {
   const int base = SidState::voiceBase(voice);
   // Sustain/release with the release nibble forced to 0 (fastest release), and
   // the control register with the gate held low. Built from the live bytes but
-  // NOT written back to sidState, so the following note-on restores the real
+  // kept out of sidState, so the following note-on restores the real
   // release. Frame one sets the fast release; frame two re-writes the control
-  // (still gate low, no retrigger edge) and, by being the message behind it,
-  // makes the unit apply the fast release so the envelope drains before the
-  // note.
+  // (still gate low, so the gate keeps its level) and, by being the message
+  // behind it, makes the unit apply the fast release so the envelope drains
+  // before the note.
   const Byte fastRelease =
       static_cast<Byte>(sidState.reg[base + 6] & 0xF0); // keep sustain
   const Byte gateLow = static_cast<Byte>(sidState.control(voice) & ~sid::kGate);

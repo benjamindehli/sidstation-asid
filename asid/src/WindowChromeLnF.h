@@ -1,5 +1,5 @@
 // Standalone window chrome: paint the JUCE title bar dark
-// (#191a1b) and draw the minimise/close glyphs in a neutral grey instead of the
+// (#191a1b) and draw the minimise/close glyphs in a neutral grey, replacing the
 // default yellow/red. Only the title bar and its buttons are overridden; the
 // rest keeps the V4 look. Applied to the standalone DocumentWindow only (a DAW
 // owns its own title bar) via each editor's parentHierarchyChanged().
@@ -42,11 +42,12 @@ struct WindowChromeLnF : juce::LookAndFeel_V4 {
       shape.addLineSegment({b, b, a, b}, t);
       shape.addLineSegment({a, b, a, a}, t);
     }
-    // Pin the path bounds to the whole button so the glyph is not scaled up to
-    // fill it (these two points draw nothing, they just set the bounding box).
+    // Pin the path bounds to the whole button so the glyph keeps its size
+    // inside it (these two points are invisible, they just set the bounding
+    // box).
     shape.startNewSubPath(0.0f, 0.0f);
     shape.startNewSubPath(1.0f, 1.0f);
-    const juce::Colour col(0xffbfc1c4); // neutral grey, no traffic-light hues
+    const juce::Colour col(0xffbfc1c4); // neutral grey
     auto *btn = new juce::ShapeButton(name, col, col.brighter(0.4f),
                                       col.brighter(0.8f));
     btn->setShape(shape, false, true, false);

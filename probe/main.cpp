@@ -206,7 +206,7 @@ struct MidiBackend {
   }
 };
 
-#else // ---- dry-run backend (non-Apple) ----------------------------------
+#else // ---- dry-run backend (other platforms) ----------------------------
 struct MidiBackend {
   bool dryRun = true;
   static void listPorts() {
@@ -455,7 +455,7 @@ int main(int argc, char **argv) {
       oneShot.push_back(a);
   }
 
-  // `sidprobe list` should work without opening ports.
+  // `sidprobe list` should work with the ports closed.
   if (oneShot.size() == 1 && oneShot[0] == "list") {
     MidiBackend::listPorts();
     return 0;

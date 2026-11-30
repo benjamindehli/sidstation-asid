@@ -18,7 +18,7 @@ namespace sidstation {
 // Writes `data` verbatim to `path`. Returns false on any I/O error.
 bool writeSyxFile(const std::string &path, const Bytes &data);
 
-// Reads a .syx file's raw bytes. Returns nullopt if it can't be read.
+// Reads a .syx file's raw bytes. Returns nullopt on a read failure.
 std::optional<Bytes> readSyxFile(const std::string &path);
 
 // ---- SysEx / patch extraction --------------------------------------------
@@ -27,11 +27,12 @@ std::optional<Bytes> readSyxFile(const std::string &path);
 std::vector<Bytes> splitSysExMessages(const Bytes &data);
 
 // Decodes every SidStation patch dump found in a byte stream (ignores skips and
-// any non-patch messages). Useful for importing a bulk "all patches" dump.
+// any other messages). Useful for importing a bulk "all patches" dump.
 std::vector<Patch> extractPatches(const Bytes &data);
 
 // A single patch and the exact SysEx bytes that carry it - so one patch can be
-// sent to the unit on its own (non-destructive), split out from a bank file.
+// sent to the unit on its own (the rest of memory stays as it is), split out
+// from a bank file.
 struct PatchItem {
   std::string name; // decoded patch name
   Bytes message;    // the single patch-dump SysEx (F0..F7)
@@ -54,7 +55,7 @@ struct PatchEntry {
   bool valid;       // true if the file decoded as a SidStation patch dump
 };
 
-// Scans `dir` (non-recursive) for *.syx files and returns an entry per file,
+// Scans `dir` (top level only) for *.syx files and returns an entry per file,
 // sorted by filename. Non-.syx files are ignored.
 std::vector<PatchEntry> scanPatchFolder(const std::string &dir);
 

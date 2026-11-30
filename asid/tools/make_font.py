@@ -6,7 +6,7 @@ cell, black-on-white, in C64 screen-code order:
   0 = '@', 1..26 = 'A'..'Z', 27 = '[', 29 = ']', 32..63 == ASCII 32..63.
 Each lit pixel becomes a filled square; horizontal runs are merged per row to
 keep the contour count down. Lowercase is aliased to the uppercase glyphs (this
-charset has no lowercase). The left side bearing of each glyph is set to its
+charset is uppercase only). The left side bearing of each glyph is set to its
 xMin, otherwise renderers shift a centred glyph (e.g. "I", whose xMin is larger
 than the letters around it) to the left.
 
@@ -80,7 +80,7 @@ def glyph_from_bits(bits):
 
 
 def notdef_glyph():
-    """A filled box so a missing character is visible rather than blank."""
+    """A filled box so a missing character shows as a visible box."""
     pen = TTGlyphPen(None)
     x0, y0, x1, y1 = PX, -DESCENT + PX, ADVANCE - PX, ASCENT - PX
     pen.moveTo((x0, y0))

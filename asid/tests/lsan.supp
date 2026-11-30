@@ -2,10 +2,10 @@
 #
 # fontconfig loads its configuration once, the first time JUCE's FreeType
 # font list is made, which happens when the C64 font is loaded from memory,
-# and never frees it. It is fontconfig's, not this code's.
+# and holds it for the life of the process. It is fontconfig's own.
 #
-# Matched by the library rather than by FcInitLoadConfigAndFonts, the function
-# that makes it. The fontconfig on the CI runners has no frame pointers, so the
-# leak's stack ends inside libfontconfig after one frame, and the function name
-# never appears in it.
+# Matched by the library. The function that makes it is
+# FcInitLoadConfigAndFonts, but the fontconfig on the CI runners omits frame
+# pointers, so the leak's stack ends inside libfontconfig after one frame, and
+# the stack holds the library name alone.
 leak:libfontconfig.so

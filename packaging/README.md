@@ -6,12 +6,12 @@ platforms and attaches their artifacts to the GitHub release:
 | Platform | Artifact                                               | Signed                    |
 | -------- | ------------------------------------------------------ | ------------------------- |
 | macOS    | `SidStation-ASID-x.y.z.dmg` (a `.pkg` inside a `.dmg`) | yes, signed and notarized |
-| Windows  | `SidStation-ASID-x.y.z-setup.exe` (Inno Setup)         | no                        |
-| Linux    | `SidStation-ASID-x.y.z-linux-x86_64.tar.gz`            | no                        |
+| Windows  | `SidStation-ASID-x.y.z-setup.exe` (Inno Setup)         | unsigned                  |
+| Linux    | `SidStation-ASID-x.y.z-linux-x86_64.tar.gz`            | unsigned                  |
 
 macOS is a universal (arm64 + x86_64) build. Windows and Linux build the VST3 and
 Standalone (AU is macOS only). The sections below cover the macOS signing setup;
-Windows and Linux need no secrets.
+Windows and Linux build with the repository alone.
 
 ## macOS
 
@@ -48,7 +48,7 @@ Access as a `.p12`, then add these as repository secrets
 The installer certificate's private key must be in the same `.p12` (export both
 certs together, or add the installer `.p12` too). If any secret is missing the
 job still runs and produces an **unsigned** `.dmg` (handy for testing the
-packaging, but it will not install cleanly on other machines).
+packaging, though other machines install it only with extra steps).
 
 ## Cutting a release
 
@@ -59,16 +59,15 @@ packaging, but it will not install cleanly on other machines).
 4. Publish it. The workflow builds, signs, notarizes and uploads
    `SidStation-ASID-x.y.z.dmg` to the release.
    Once the Linux and Windows files are attached too and the version is
-   stamped into the pages, it publishes the docs site, which is not published
-   from `main` on a push. A fix to a page between releases goes out with Actions
+   stamped into the pages, it publishes the docs site. A push to `main` leaves
+   the site as it is. A fix to a page between releases goes out with Actions
    -> Pages -> Run workflow, which publishes `main` as it is.
 5. Update the [KVR Audio listing](https://www.kvraudio.com/product/sidstation-asid-by-dehli-musikk):
    bump the version and release date on the product page, and paste the release
-   notes into its "what's new" field. A product page on its own generates no
-   traffic, so also post the release through My KVR, which is what puts it in
-   the news feed.
+   notes into its "what's new" field. The traffic comes from the news feed, so
+   also post the release through My KVR, which is what puts it there.
 
-To dry-run the packaging without a release, trigger the workflow manually
+To dry-run the packaging outside a release, trigger the workflow manually
 (Actions -> Release -> Run workflow). It uploads the `.dmg` as a build artifact.
 
 ## Building the installer locally
@@ -96,5 +95,5 @@ signing step around ISCC.
 
 The Linux job builds the VST3 and Standalone on Ubuntu and packs them, with an
 `INSTALL.txt` and the licence, into `SidStation-ASID-x.y.z-linux-x86_64.tar.gz`.
-There is no installer: the user copies the `.vst3` into `~/.vst3` and runs the
+The archive is installed by hand: the user copies the `.vst3` into `~/.vst3` and runs the
 Standalone, as described in `INSTALL.txt`.

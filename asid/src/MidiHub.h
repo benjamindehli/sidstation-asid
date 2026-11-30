@@ -1,20 +1,20 @@
 // MidiHub - direct MIDI device access.
 //
-// Rather than relying on the DAW to route MIDI, the plugin opens the USB-MIDI
-// interface itself. This gives identical behaviour in any DAW and in
+// The plugin opens the USB-MIDI interface itself, outside the DAW's MIDI
+// routing. This gives identical behaviour in any DAW and in
 // Standalone, which is what the ASID player needs.
 //
 // Threading. sendScheduled is the real-time path: it copies each frame into a
 // ring buffer and returns, and a MidiHub-owned sender thread does the CoreMIDI
-// I/O at each frame's due time. It is NOT lock-free - pushFrame takes a short
+// I/O at each frame's due time. It takes a lock - pushFrame takes a short
 // mutex, because one hub takes pushes from every plugin instance while
 // juce::AbstractFifo only supports a single producer - but the guarded section
-// is a bounded memcpy with no allocation and no syscall, which is what makes it
+// is a bounded memcpy, free of allocation and syscalls, which is what makes it
 // usable from the audio callback.
 //
 // Output only, and deliberately: this plugin streams ASID one way. The MIDI
 // input, patch-dump listener and paced bulk-send paths were for the patch
-// editor this project began as, and nothing called them any more, so they are
+// editor this project began as, and they had fallen out of use, so they are
 // gone. The protocol side of that work still lives in core/ and is exercised by
 // probe/ and the core tests.
 #pragma once
@@ -67,9 +67,9 @@ private:
     juce::uint8 data[64] = {};
   };
   static constexpr int kFifoCapacity = 4096;
-  // A frame this far past its send time is stale, not merely late: the sender
-  // delivers within ~25 ms when it is running, and nothing is ever scheduled
-  // more than ~600 ms ahead. Anything older belongs to a backlog that built up
+  // A frame this far past its send time is stale: the sender delivers within
+  // ~25 ms when it is running, and every frame is scheduled at most ~600 ms
+  // ahead. Anything older belongs to a backlog that built up
   // while the port was shut, and sending it would replay old gates at the unit.
   static constexpr double kMaxLateMs = 1000.0;
   std::vector<Frame> frameStore{kFifoCapacity};

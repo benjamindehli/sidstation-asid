@@ -1,6 +1,6 @@
 # SidStation core protocol library
 
-Framework agnostic C++17 (no JUCE, no audio, no GUI) encoding of the Elektron SidStation MIDI and SysEx protocol. This is the foundation the VST3, AU and Standalone plugin builds on. Everything here is unit tested against the byte sequences documented in the SidStation Owners Manual (r22b, OS1.1), pages 38 to 43.
+Framework agnostic C++17 encoding of the Elektron SidStation MIDI and SysEx protocol, with the standard library as its only dependency. This is the foundation the VST3, AU and Standalone plugin builds on. Everything here is unit tested against the byte sequences documented in the SidStation Owners Manual (r22b, OS1.1), pages 38 to 43.
 
 ## Build and test
 
@@ -42,7 +42,7 @@ The first 0x24 bytes (name, direct controllers, filter, mode) coincide between t
 
 Typed patch dump field access. `Patch` currently exposes the name and raw bytes with a validated round trip. Mapping each patch dump byte to a typed field, a second table distinct from the DP map, is the next increment. This is what is needed to load a received patch into the editor controls.
 
-Table data (arpeggiator and waveform sequences, DP positions from 0x176 up) is not yet modelled.
+Table data (arpeggiator and waveform sequences, DP positions from 0x176 up) is still to be modelled.
 
 Pitch Sync Speed is documented as 50 to 200 but its DP field is 7 bit, so the upper half is only reachable via a full patch dump. It is capped at 127 for DP.
 
@@ -54,10 +54,10 @@ The codec was validated against four real SidStation .syx banks (Giraya, Klaus P
 
 Decoding works on real data. Patch names and data decode correctly across roughly 90 to 100 patches per bank. `scanPatchFolder`, `extractPatches` and `extractPatchItems` handle bulk banks.
 
-Bank structure. A bank is one PatchAllClear (0x01) followed by, for each of 128 slots, either a PatchDump (0x02) or a SkipPatch (0x03). Sending a whole bank file is destructive because it wipes patch memory first. Sending a single patch is one 0x02 message and is non destructive.
+Bank structure. A bank is one PatchAllClear (0x01) followed by, for each of 128 slots, either a PatchDump (0x02) or a SkipPatch (0x03). Sending a whole bank file is destructive because it wipes patch memory first. Sending a single patch is one 0x02 message and leaves the rest of patch memory as it is.
 
 The size field is unreliable and appears to be ignored on receive. Different banks disagree on its meaning. Giraya uses the byte count, Klaus uses the byte count minus 145. The device parses to F7. Our encoder writes the logical byte count, so a round trip against third party banks differs only in these two bytes and the data is byte identical.
 
-Legacy header. `SidStation_Presets_r1.syx` uses a different, older init (F0 00 45 01 00 instead of F0 00 20 3C 01 00). Our decoder rejects it rather than mis parsing it. Supporting that legacy format is optional.
+Legacy header. `SidStation_Presets_r1.syx` uses a different, older init, F0 00 45 01 00, where the other banks use F0 00 20 3C 01 00. Our decoder rejects it outright. Supporting that legacy format is optional.
 
 Bulk sends must be paced. Per Elektron's C6 tool, allow 5 to 50 ms between packets. Zero delay bursts overflow the unit and fail silently. The plugin paces bulk sends with `MidiHub::sendPaced`.

@@ -1,5 +1,5 @@
 # The framework-agnostic SidStation protocol library, as a static lib the
-# plugin (and anything else) can link. Has no external dependencies.
+# plugin (and anything else) can link. Depends on the standard library alone.
 add_library(sidstation_core STATIC
     src/Parameters.cpp
     src/Patch.cpp

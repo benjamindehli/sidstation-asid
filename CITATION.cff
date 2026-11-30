@@ -2,7 +2,7 @@
 # "Cite this repository" button from it.
 #
 # The version and date below are stamped by packaging/stamp-docs.py along with
-# the docs site, so a release cannot leave them behind. Do not edit them by hand.
+# the docs site, so each release updates them too. Leave them to the script.
 cff-version: 1.2.0
 title: SidStation ASID
 message: If you refer to this software, please cite it using this metadata.
@@ -10,9 +10,9 @@ type: software
 abstract: >-
     A cross platform audio plugin (VST3, AU and Standalone) that plays the three
     SID voices of the Elektron SidStation hardware synthesiser from a DAW. It
-    streams raw MOS6581 register writes over the ASID protocol rather than sending
-    MIDI CC, so each voice gets its own pitch, gate and register control, one
-    plugin instance per voice. It requires the hardware and contains no emulation.
+    streams raw MOS6581 register writes over the ASID protocol, so each voice
+    gets its own pitch, gate and register control, one plugin instance per voice.
+    It requires the hardware and plays the SID chip inside it.
 authors:
     - family-names: Dehli
       given-names: Benjamin

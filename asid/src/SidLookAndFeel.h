@@ -1,7 +1,8 @@
 // A Commodore 64 flavoured look for the ASID editor: the classic blue screen,
 // light-blue foreground, blocky value bars and toggles, and a monospaced
-// (terminal) typeface. This only overrides drawing, never behaviour, so it
-// drops on and off cleanly. The SID heritage of the SidStation is the point.
+// (terminal) typeface. This overrides drawing alone and leaves behaviour as it
+// is, so it drops on and off cleanly. The SID heritage of the SidStation is the
+// point.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -57,10 +58,10 @@ public:
     return mono(15.0f, true);
   }
 
-  // Hints and value readouts are plain boxes in the screen's colours rather
-  // than speech bubbles. A box has no pointer, so the editor can move one
-  // inside the window when the control it describes sits at an edge, which a
-  // bubble's pointer would then miss.
+  // Hints and value readouts are plain boxes in the screen's colours. A box is
+  // a bare rectangle, so the editor can move one inside the window when the
+  // control it describes sits at an edge. A speech bubble's pointer would then
+  // miss the control.
   void drawBubble(juce::Graphics &g, juce::BubbleComponent &comp,
                   const juce::Point<float> &,
                   const juce::Rectangle<float> &body) override {
@@ -78,14 +79,14 @@ public:
   // The embedded C64 PETSCII pixel typeface, loaded once. This is the SID's own
   // machine's screen font, so all GUI text is in it.
   //
-  // Heap-allocated and intentionally never destroyed. As a plain static,
+  // Heap-allocated and intentionally leaked. As a plain static,
   // __cxa_finalize ran this Ptr's destructor at process exit, dropping the last
   // reference to a CoreTextTypeface: ~Native -> hb_font_destroy -> CoreText
   // TBaseFont::~TBaseFont -> CFDictionaryRemoveValue, into CoreText and
   // CoreFoundation that AppKit had already finalized. That crashed Logic on
-  // quit. Leaking it lets the OS reclaim the memory at exit with no teardown.
-  // That is safe only because it owns no thread: AsidShared, which does, is
-  // shared through a SharedResourcePointer instead.
+  // quit. Leaking it lets the OS reclaim the memory at exit and skips the
+  // teardown. That is safe only because the typeface holds memory alone:
+  // AsidShared, which owns threads, is shared through a SharedResourcePointer.
   static const juce::Typeface::Ptr &c64Typeface() {
     static auto *tf =
         new juce::Typeface::Ptr(juce::Typeface::createSystemTypefaceFor(
@@ -124,7 +125,7 @@ public:
   // so it reads exactly like an off/on button split at the value. The slider's
   // name is drawn inside, two-toned across the split. A "sidBipolar" bar fills
   // out from the centre. Value-while-dragging still shows in the popup bubble.
-  // No thumb margin: the value bars have no thumb and are drawn/hit full width,
+  // Thumb margin 0: the value bars are thumbless and are drawn/hit full width,
   // so a click maps linearly across the whole bar and matches the hover preview
   // (the default margin made a drag near the ends run slightly ahead of the
   // cursor).
@@ -142,8 +143,8 @@ public:
               h = bar.getHeight();
     const auto name = s.getName();
 
-    // Disabled: a flat greyed bar with just the dim name (no accent/muted fill,
-    // which would otherwise hide the text behind a same-tone block).
+    // Disabled: a flat greyed bar with just the dim name. An accent/muted fill
+    // would hide the text behind a same-tone block.
     if (!s.isEnabled()) {
       g.setColour(disabledFill());
       g.fillRect(bar);
@@ -221,9 +222,9 @@ public:
   // accent.
   static juce::Colour fieldFill() { return juce::Colour(kBg).darker(0.42f); }
 
-  // The "muted accent": a dimmed, desaturated accent used for the in-use (not
-  // selected) voice, for button hover, and for the slider hover preview. One
-  // formula so all three read as the same colour.
+  // The "muted accent": a dimmed, desaturated accent used for an in-use voice
+  // other than the selected one, for button hover, and for the slider hover
+  // preview. One formula so all three read as the same colour.
   static juce::Colour muted(juce::Colour c) {
     return c.withMultipliedSaturation(0.6f).withMultipliedBrightness(0.5f);
   }
@@ -238,9 +239,8 @@ public:
   // Toggle drawn as a labelled button: it fills with the accent colour when on
   // (inverting its text), like the tab buttons, so on/off controls have the
   // same weight as everything else. "sidHighlight" marks the instance's own
-  // filter voice, shown with accent-coloured text on the normal field (no extra
-  // fill shade). An empty label gives a plain on/off cell (the wavetable step
-  // matrix).
+  // filter voice, shown with accent-coloured text on the normal field. An empty
+  // label gives a plain on/off cell (the wavetable step matrix).
   void drawToggleButton(juce::Graphics &g, juce::ToggleButton &b, bool over,
                         bool down) override {
     const bool on = b.getToggleState();
@@ -278,8 +278,8 @@ public:
 
   // Labels come in two kinds: a slider's number text box (its parent is the
   // Slider) draws as a field, matching the combo, checkbox and button look; a
-  // plain caption draws as text only. Detecting the parent is reliable, where
-  // guessing from the background colour was not.
+  // plain caption draws as text only. Detecting the parent is reliable.
+  // Guessing from the background colour proved unreliable.
   void drawLabel(juce::Graphics &g, juce::Label &l) override {
     const auto bounds = l.getLocalBounds();
     const auto bg = l.findColour(juce::Label::backgroundColourId);
@@ -307,8 +307,8 @@ public:
     }
   }
 
-  // Give the combo's selected text a little left padding so it is not jammed
-  // against the border, and leave room on the right for the arrow.
+  // Give the combo's selected text a little left padding so it sits clear of
+  // the border, and leave room on the right for the arrow.
   void positionComboBoxText(juce::ComboBox &box, juce::Label &label) override {
     label.setBounds(7, 1, box.getWidth() - 7 - 18, box.getHeight() - 2);
     label.setFont(getComboBoxFont(box));
@@ -333,9 +333,9 @@ public:
                             bool down) override {
     auto r = b.getLocalBounds().toFloat();
     const bool on = b.getToggleState();
-    // Hover tints with the muted accent (selected or not); pressed flashes full
-    // accent; an active tab fills with the accent too, matching selected
-    // toggles; otherwise a field.
+    // Hover tints with the muted accent (selected or unselected); pressed
+    // flashes full accent; an active tab fills with the accent too, matching
+    // selected toggles; otherwise a field.
     if (!b.isEnabled())
       g.setColour(disabledFill());
     else if (down)
@@ -367,7 +367,7 @@ public:
   }
 
   // A section is just its title on the screen background; the controls below
-  // are grouped by spacing alone. No panel fill or outline (fewer shades,
+  // are grouped by spacing alone. The panel stays bare (fewer shades,
   // cleaner).
   void drawGroupComponentOutline(juce::Graphics &g, int w, int h,
                                  const juce::String &text,

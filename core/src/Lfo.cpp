@@ -45,7 +45,7 @@ void Lfo::applyWraps(double n) {
 void Lfo::advance(double dtSeconds, double rateHz) {
   const double delta = dtSeconds * rateHz;
   if (!(delta > 0.0))
-    return; // nothing to do, and this rejects NaN too
+    return; // the phase stays put, and this rejects NaN too
   // ph is always in [0, 1), so the integer part of the sum IS the number of
   // cycle boundaries this step crossed. The old test was "did the phase end up
   // lower than it started", which sees at most one boundary and misses them
@@ -62,7 +62,7 @@ void Lfo::advance(double dtSeconds, double rateHz) {
 void Lfo::setPhase(double cyclePosition) {
   const double whole = std::floor(cyclePosition);
   ph = cyclePosition - whole;
-  // First lock: adopt the cycle without treating it as a boundary crossing.
+  // First lock: adopt the cycle as the start, with zero boundaries crossed.
   if (!cycleLocked) {
     cycle = whole;
     cycleLocked = true;
@@ -72,7 +72,7 @@ void Lfo::setPhase(double cyclePosition) {
   cycle = whole;
   // Forward only. A backward jump is the transport looping, and the old
   // phase-went-backwards test read that as a fresh cycle, so Sample & Hold
-  // re-rolled its value on every pass of the loop instead of repeating it.
+  // re-rolled its value on every pass of the loop where it should repeat it.
   applyWraps(crossed);
 }
 

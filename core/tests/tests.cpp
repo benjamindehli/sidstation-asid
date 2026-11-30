@@ -76,7 +76,7 @@ static void testDirectProgramFraming() {
         "DP decode mask/shift");
   CHECK(d.data == 0x08, "DP decode data");
 
-  // Bad length must not parse.
+  // A bad length fails to parse.
   CHECK(!decodeDirectProgram({0xF0, 0xF7}).valid, "DP reject short");
 }
 
@@ -174,7 +174,7 @@ static void testCcMap() {
              Bytes{0xB0, 27, 64});
   CHECK(ccValue(*cutoff, 42) == 42, "cutoff 42 -> CC 42 (0..127 pass-through)");
 
-  // Booleans send 0 or 127, not the raw 0/1.
+  // Booleans send 0 or 127, scaled from the raw 0/1.
   const ParamInfo *active = findParamById("osc1.active");
   CHECK(ccValue(*active, 1) == 127 && ccValue(*active, 0) == 0,
         "bool -> 0/127");
@@ -244,7 +244,7 @@ static void testEnumChoices() {
   const ParamInfo *wave = findParamById("osc1.waveform");
   CHECK(wave && wave->choices.size() == 5, "waveform has 5 choices");
   if (wave) {
-    // Non-contiguous device values must be preserved (Noise == 8).
+    // Device values with gaps between them are kept as they are (Noise == 8).
     CHECK(wave->choices.back().value == 8 &&
               wave->choices.back().label == "Noise",
           "waveform last choice is Noise=8");
@@ -252,7 +252,7 @@ static void testEnumChoices() {
   const ParamInfo *src = findParamById("lfo1.ctrlSource");
   CHECK(src && src->choices.size() == 12, "ctrl source has 12 choices");
 
-  // Continuous params carry no choices.
+  // Continuous params have an empty choice list.
   const ParamInfo *cutoff = findParamById("filter.cutoff");
   CHECK(cutoff && cutoff->choices.empty(), "continuous param has no choices");
 }
@@ -338,7 +338,7 @@ static void testSyxAndLibrary() {
           "item message bytes exact");
   }
 
-  // Folder scan: two .syx + a non-syx file that must be ignored.
+  // Folder scan: two .syx + a .txt file that the scan must skip.
   savePatchToFile((dir / "b.syx").string(), makePatch("Beta"));
   writeSyxFile((dir / "notes.txt").string(), Bytes{'x'});
   auto entries = scanPatchFolder(dir.string());
@@ -396,7 +396,7 @@ static void testVoiceEngine() {
   auto gateOff = e.noteOff(0, 60);
   CHECK(gateOff.size() == 1 && !gateOff[0].gateOn, "last release gates off");
 
-  // Releasing a held but non sounding note makes no sound change.
+  // Releasing a held note lower in the stack leaves the sound as it is.
   e.reset();
   e.noteOn(0, 60, 100);
   e.noteOn(0, 62, 100);
@@ -571,8 +571,9 @@ static void testAsidPlayer() {
         "the tune offset folds into pitch modulation too");
 }
 
-// setPitchTo writes a frequency for an explicit note with no note held, which
-// is what lets the release tail keep its vibrato instead of freezing detuned.
+// setPitchTo writes a frequency for an explicit note after the voice's note has
+// ended, which is what lets the release tail keep its vibrato. A frozen pitch
+// would leave the tail detuned.
 static void testPitchTo() {
   AsidVoicePlayer p;
   CHECK(p.setPitchTo(-1, 69.0).empty(), "setPitchTo rejects a bad voice");
@@ -613,9 +614,9 @@ static void testPitchTo() {
 }
 
 // The hard restart is what dodges the 6581 ADSR delay bug: it must force the
-// release nibble to 0 with the gate held low so the envelope drains, WITHOUT
-// disturbing the stored registers, so the following note-on writes the player's
-// real release back.
+// release nibble to 0 with the gate held low so the envelope drains, while
+// leaving the stored registers as they are, so the following note-on writes the
+// player's real release back.
 static void testHardRestart() {
   AsidVoicePlayer p;
   CHECK(p.hardRestartFrames(-1).empty(),
@@ -716,9 +717,9 @@ static void testLfo() {
         "sample & hold picks a new value on a cycle boundary");
   CHECK(b >= -1.0 && b <= 1.0, "sample & hold stays bipolar");
 
-  // A backward jump is the transport looping, not a new cycle: going back
-  // inside an earlier cycle must not re-roll the value, which is what made a
-  // looped bar sound different on every pass.
+  // A backward jump is the transport looping, which counts as zero boundaries
+  // crossed. Going back inside an earlier cycle must keep the value. Re-rolling
+  // it there made a looped bar sound different on every pass.
   lfo.setPhase(0.5); // loop back into cycle 0
   CHECK(std::abs(lfo.value() - b) < 1e-12,
         "a backward jump does not re-roll sample & hold");
@@ -742,10 +743,11 @@ static void testLfo() {
   CHECK(lfo.value() >= -1.0 && lfo.value() <= 1.0,
         "random glide stays bipolar");
 
-  // A step covering several cycles must advance the endpoints once per cycle,
-  // not once per call. Reachable when the modulation clock resumes after a gap
-  // (dt is clamped to 4x its interval) at a high rate. Compare against stepping
-  // one cycle at a time: same number of boundaries must give the same value.
+  // A step covering several cycles must advance the endpoints once for every
+  // cycle crossed, however many fall in one call. Reachable when the modulation
+  // clock resumes after a gap (dt is clamped to 4x its interval) at a high
+  // rate. Compare against stepping one cycle at a time: same number of
+  // boundaries must give the same value.
   Lfo fast, slow;
   fast.setShape(LfoShape::SampleHold);
   slow.setShape(LfoShape::SampleHold);
@@ -759,7 +761,7 @@ static void testLfo() {
   CHECK(std::abs(fast.value() - slow.value()) < 1e-12,
         "a multi-cycle step wraps once per cycle crossed");
 
-  // Zero and negative movement leave the phase alone rather than wrapping.
+  // Zero and negative movement leave the phase alone.
   Lfo still;
   still.reset();
   still.advance(0.0, 20.0);
@@ -803,7 +805,7 @@ static void testWaveTable() {
   wt.advanceFrame();
   CHECK(wt.currentStep() == 1, "speed 3 advances on the 3rd frame");
 
-  // Loop clamped into range, and an empty table never activates.
+  // Loop clamped into range, and an empty table stays inactive.
   wt.configure(2, 9, 1);
   wt.trigger();
   wt.advanceFrame();
@@ -834,11 +836,11 @@ static void testWaveTableTempoSync() {
   wt.advanceSeconds(0.02, 4.0);
   CHECK(wt.currentStep() == 1, "synced step advances on the boundary");
 
-  // The remainder carries, so boundaries do not drift when the step length is
-  // not a whole number of frames: 3 steps per second is 333.3 ms, which no
-  // multiple of 20 ms lands on. Nine boundaries have passed by 3.1 s, so a
-  // 4-step table looping to 0 sits on step 1 (9 mod 4). Counting frames instead
-  // of carrying the remainder would have lost a step by then.
+  // The remainder carries, so boundaries stay exact when the step length is a
+  // fractional number of frames: 3 steps per second is 333.3 ms, which falls
+  // between multiples of 20 ms. Nine boundaries have passed by 3.1 s, so a
+  // 4-step table looping to 0 sits on step 1 (9 mod 4). Counting whole frames
+  // and dropping the remainder would have lost a step by then.
   wt.configure(4, 0, 1);
   wt.trigger();
   for (int i = 0; i < 155; ++i) // 155 * 20 ms = 3.1 s
@@ -847,7 +849,7 @@ static void testWaveTableTempoSync() {
 
   // Faster than the frame rate: one call covering several steps advances by all
   // of them, so a division below the modulation rate still plays the table
-  // (coarsely) rather than stalling.
+  // (coarsely).
   wt.configure(4, 0, 1);
   wt.trigger();
   wt.advanceSeconds(0.02, 160.0); // 3.2 steps in one frame

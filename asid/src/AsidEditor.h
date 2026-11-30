@@ -71,13 +71,13 @@ public:
 
   // The menu the version opens: the update check setting, and the release page
   // when a newer release is out. Built apart from showing it, so it can be
-  // tested without a window.
+  // tested headless.
   static juce::PopupMenu updateMenu(bool checkAllowed,
                                     const juce::String &newerVersion);
   enum UpdateMenuItem { kGetRelease = 1, kToggleCheck };
 
   // The MIDI Learn menu for a control named `name`, bound to controller `cc`
-  // or -1. Built apart from showing it, so it can be tested without a window.
+  // or -1. Built apart from showing it, so it can be tested headless.
   static juce::PopupMenu learnMenu(const juce::String &name, int cc);
   enum LearnMenuItem { kLearn = 9001, kForget };
 
@@ -117,9 +117,8 @@ private:
   //
   // updateEnablement runs at 10 Hz and reads a lot of parameters, several by a
   // built-up id ("wtNoise" + i, prefix + "Sync"), so each tick was ~150 map
-  // walks and ~20 juce::String allocations. This is the message thread, so it
-  // was never a glitch risk like the processor's - but the same fix costs
-  // nothing here.
+  // walks and ~20 juce::String allocations. This is the message thread, so the
+  // glitch risk is the processor's alone. The same fix is free here.
   struct ParamRefs {
     using P = std::atomic<float> *;
     P asidVoice{}, sustain{};
@@ -154,7 +153,7 @@ private:
   void bindKnob(juce::Slider &, std::unique_ptr<SliderAtt> &,
                 const juce::String &paramId);
   // Names a control for screen readers after the parameter it controls, so a
-  // listener hears "Cutoff LFO Rate" and not only its value. Parameter names
+  // listener hears "Cutoff LFO Rate" along with its value. Parameter names
   // are unique, since hosts list them for automation.
   void nameAfter(juce::Component &, const juce::String &paramId);
   // An attachment that also names its control (see nameAfter).
@@ -177,7 +176,7 @@ private:
   // One reusable block of controls for a single LFO target.
   struct LfoControls {
     // The Shape selector doubles as the on/off: its first item "Off" disables
-    // the LFO and any waveform enables it, so there is no separate On button.
+    // the LFO and any waveform enables it, so it stands in for an On button.
     LearnChoice shapeBox;
     LearnSwitch syncButton{"BPM Sync"}; // under Rate: free Hz vs tempo division
     LearnSwitch wheelButton{
@@ -188,7 +187,7 @@ private:
     juce::String prefix; // parameter prefix, for re-binding the rate knob
     int rateMode = -1;   // -1 uninit, 0 free (Hz), 1 tempo-synced (division)
     // Resolved from the prefix in setupLfo, so the 10 Hz enablement pass reads
-    // these directly instead of rebuilding "<prefix>On" / "Shape" / "Sync".
+    // these directly, skipping a rebuild of "<prefix>On" / "Shape" / "Sync".
     std::atomic<float> *onPtr = nullptr;
     std::atomic<float> *shapePtr = nullptr;
     std::atomic<float> *syncPtr = nullptr;
@@ -232,7 +231,8 @@ private:
 
   SidLookAndFeel laf; // declared first so it outlives every child that uses it
   // Neutral dark look for the preset bar controls, since they sit on the dark
-  // bar outside the C64 screen and should not be Commodore-styled.
+  // bar outside the C64 screen and keep a plain style, apart from the
+  // Commodore look.
   juce::LookAndFeel_V4 barLnF{juce::LookAndFeel_V4::getDarkColourScheme()};
   // Repaints a value-bar slider as the mouse moves over it, so its hover
   // preview (the muted delta at the would-be-click value) tracks the cursor.
@@ -254,7 +254,7 @@ private:
   AsidProcessor &proc;
   juce::AudioProcessorValueTreeState &state;
   // The "in use" hint uses a BubbleMessageComponent (the same reliable popup
-  // the knob value bubbles use); JUCE's TooltipWindow did not show inside the
+  // the knob value bubbles use). JUCE's TooltipWindow stays hidden inside the
   // DAW.
   juce::BubbleMessageComponent voiceBubble;
 
@@ -264,7 +264,7 @@ private:
   // "Overlay.png".
   juce::Image overlay[3];
   juce::Image overlayShared;
-  // The overlay is a top child component (not paintOverChildren) so it sits
+  // The overlay is a top child component so it sits
   // over the controls yet under the tooltip bubble, and passes all mouse events
   // through.
   struct OverlayComp : juce::Component {
@@ -280,11 +280,11 @@ private:
   };
   OverlayComp overlayComp;
 
-  // Hover hints via BubbleMessageComponent (JUCE's TooltipWindow did not show
+  // Hover hints via BubbleMessageComponent (JUCE's TooltipWindow stays hidden
   // in the DAW). Attach a control with add(); it shows the text on mouse-enter.
-  // JUCE centres a hint on its control without regard for the window edge, so
-  // a hint for a control at the edge is moved back inside. Hints are drawn as
-  // boxes without a pointer, so moving one does not misdirect it.
+  // JUCE centres a hint on its control regardless of the window edge, so a
+  // hint for a control at the edge is moved back inside. Hints are drawn as
+  // pointerless boxes, so a moved one stays accurate.
   static void keepInside(juce::Component &bubble, juce::Rectangle<int> area) {
     bubble.setBounds(bubble.getBounds().constrainedWithin(area));
   }
@@ -317,7 +317,7 @@ private:
       c.addMouseListener(this, true);
     }
     // Replaces the enabled text of an already-registered control, for a hint
-    // that depends on the current settings rather than being fixed. The text is
+    // that depends on the current settings. The text is
     // read at hover time, so setting it from the enablement pass is enough.
     void setText(juce::Component &c, const juce::String &t) {
       if (auto it = entries.find(&c); it != entries.end())
@@ -352,7 +352,7 @@ private:
     void mouseExit(const juce::MouseEvent &) override {
       bubble.setVisible(false);
     }
-    // Hide the hint as soon as a drag or click starts, so it does not overlap
+    // Hide the hint as soon as a drag or click starts, so it stays clear of
     // the value popup a slider shows while turning.
     void mouseDown(const juce::MouseEvent &) override {
       bubble.setVisible(false);
@@ -432,8 +432,7 @@ private:
           txt = juce::Colour(SidLookAndFeel::kDim);
         }
         g.setColour(fill);
-        g.fillRect(
-            cell); // flush: no gap between cells, right cell meets the padding
+        g.fillRect(cell); // flush: cells touch, right cell meets the padding
         g.setColour(txt);
         g.setFont(SidLookAndFeel::mono());
         g.drawText(juce::String(i + 1), cell, juce::Justification::centred);
@@ -528,8 +527,8 @@ private:
   LearnSwitch wtOnButton{"On"};
   std::unique_ptr<ButtonAtt> wtOnAtt;
   // Beside Rate, the same tempo-sync switch the LFOs have (labelled "Sync"
-  // here, where the shorter column has no room for "BPM Sync"). Not to be
-  // confused with wtSyncTog below, which is the SID hard-sync bit per step.
+  // here, where the shorter column is too narrow for "BPM Sync"). wtSyncTog
+  // below is a different switch, the SID hard-sync bit per step.
   LearnSwitch wtTempoSyncButton{"Sync"};
   std::unique_ptr<ButtonAtt> wtTempoSyncAtt;
   LearnKnob wtSpeedKnob, wtLengthKnob, wtLoopKnob;
@@ -585,8 +584,8 @@ private:
   juce::TextButton wtArpDec[AsidProcessor::kWtSteps],
       wtArpInc[AsidProcessor::kWtSteps];
 
-  // Oscillator. The four SID waveforms combine, so they are checkboxes rather
-  // than a single choice (noise stays exclusive, handled in updateEnablement).
+  // Oscillator. The four SID waveforms combine, so each is a checkbox of its
+  // own (noise stays exclusive, handled in updateEnablement).
   LearnSwitch waveTriButton{"Tri"}, waveSawButton{"Saw"},
       wavePulseButton{"Pulse"}, waveNoiseButton{"Noise"};
   std::unique_ptr<ButtonAtt> waveTriAtt, waveSawAtt, wavePulseAtt, waveNoiseAtt;
@@ -646,8 +645,9 @@ public:
   }
 
 private:
-  // The resize corner draws nothing. It is still there to drag, in the dark
-  // corner outside the border's rounded edge, without lines over the screen.
+  // The resize corner is invisible. It is still there to drag, in the dark
+  // corner outside the border's rounded edge, and the screen stays free of its
+  // lines.
   struct GripLook : juce::LookAndFeel_V4 {
     void drawCornerResizer(juce::Graphics &, int, int, bool, bool) override {}
   };

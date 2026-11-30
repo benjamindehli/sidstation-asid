@@ -25,21 +25,22 @@ void MidiHub::stopSender() {
   }
 }
 
-// Producer side (audio thread): copy the frame into the ring, no allocation.
+// Producer side (audio thread): copy the frame into the preallocated ring.
 //
 // pushLock guards the write side and the sequence counter, because
 // juce::AbstractFifo is single-producer and this one hub takes pushes from
 // every instance's audio thread plus the AsidShared watchdog thread. That means
 // the audio thread does briefly block on a mutex, which is worth being honest
-// about; it is bounded by one 64-byte memcpy with no allocation or syscall
-// inside, and the watchdog releases and retakes it per frame rather than
-// holding it across its burst. The single sender thread is the only reader, so
-// it needs no lock of its own.
+// about. The wait is bounded by one 64-byte memcpy, free of allocation and
+// syscalls, and the watchdog releases and retakes it per frame across its
+// burst. The single sender thread is the only reader, so its read side is
+// lock-free.
 void MidiHub::pushFrame(const juce::uint8 *data, int len, double timeMs) {
   if (len <= 0 || len > static_cast<int>(sizeof(Frame::data)))
     return;
-  // With no port open there is no consumer: the sender thread only runs while a
-  // device is. Queueing anyway filled the ring and then dumped the whole
+  // The sender thread, the only consumer, runs only while a device is open, so
+  // a frame pushed with the port closed is dropped here. Queueing it filled the
+  // ring and then dumped the whole
   // backlog at the unit the moment a device was picked, every frame already
   // past due.
   if (!hasOutput())
@@ -55,11 +56,11 @@ void MidiHub::pushFrame(const juce::uint8 *data, int len, double timeMs) {
     std::memcpy(f.data, data, static_cast<size_t>(len));
     frameFifo.finishedWrite(1);
   }
-  // FIFO full (should not happen at these rates): drop rather than block.
+  // FIFO full (unexpected at these rates): drop the frame and return at once.
 }
 
 // Consumer side: drain the ring into a time-ordered heap and send each frame at
-// its due time. Runs on its own thread, so CoreMIDI never touches the audio
+// its due time. Runs on its own thread, so CoreMIDI stays off the audio
 // thread.
 void MidiHub::Sender::run() {
   struct Pending {
@@ -68,10 +69,10 @@ void MidiHub::Sender::run() {
     juce::MidiMessage msg;
   };
   // Min-heap by send time, then by insertion order so same-time frames (a
-  // note-on's sequence of writes) never get reordered.
+  // note-on's sequence of writes) keep their order.
   struct Later {
     bool operator()(const Pending &a, const Pending &b) const {
-      // Ordered comparisons only, no float equality: same-time frames fall
+      // Ordered comparisons only: same-time frames fall
       // through to the insertion counter, which is the tie-break that keeps a
       // note-on's writes in sequence.
       if (a.timeMs < b.timeMs)
@@ -100,7 +101,7 @@ void MidiHub::Sender::run() {
 
     const double now = juce::Time::getMillisecondCounterHiRes();
     while (!pending.empty() && pending.top().timeMs <= now) {
-      // Drop a frame that is stale rather than late (see kMaxLateMs): replaying
+      // Drop a stale frame (see kMaxLateMs): replaying
       // a backlog of old gates and pitches at the unit is worse than silence.
       if (now - pending.top().timeMs <= kMaxLateMs) {
         const juce::ScopedLock sl(hub.outputLock);
@@ -126,12 +127,11 @@ bool MidiHub::openOutputByIdentifier(const juce::String &identifier) {
     return false;
   const juce::ScopedLock sl(outputLock);
   output = std::move(dev);
-  // No startBackgroundThread(): that existed for sendBlockOfMessages, which
-  // only the removed paced bulk-send path used. Our own sender thread calls
-  // sendMessageNow.
+  // Our own sender thread calls sendMessageNow, so startBackgroundThread() is
+  // left out. It existed for sendBlockOfMessages, which only the removed paced
+  // bulk-send path used.
   outputInfo = output->getDeviceInfo();
-  startSender(); // real-time frames go through our own thread, not the audio
-                 // thread
+  startSender(); // real-time frames go through our own thread
   outputOpen.store(true,
                    std::memory_order_release); // opens the gate in pushFrame
   return true;
@@ -164,8 +164,8 @@ void MidiHub::sendScheduled(const juce::MidiBuffer &buffer, double startTimeMs,
     return;
   // Push each event with its absolute send time; the sender thread delivers it.
   const double sr = juce::jmax(1.0, sampleRate);
-  // Usable from the audio callback: no CoreMIDI call and no allocation. Note it
-  // is not lock-free - pushFrame takes pushLock for a bounded memcpy (see
+  // Usable from the audio callback: it leaves CoreMIDI and the allocator alone.
+  // Note it takes a lock - pushFrame takes pushLock for a bounded memcpy (see
   // there).
   for (const auto meta : buffer) {
     const auto m = meta.getMessage();

@@ -9,7 +9,8 @@ namespace {
 // The first ~0x24 bytes (name, direct controllers, filter, mode) are global.
 // Oscillators are spaced 21 (0x15) bytes apart. LFOs 28 (0x1C) bytes apart.
 // The manual prints DP positions as pre-split "high low" 7-bit byte pairs, so
-// e.g. LFO1 Type "01 06" means position (1<<7)|0x06 = 0x86, not hex 0x106.
+// e.g. LFO1 Type "01 06" means position (1<<7)|0x06 = 0x86. Read as one hex
+// number it would wrongly give 0x106.
 constexpr std::uint16_t kOscBase[3] = {0x47, 0x5C, 0x71};
 constexpr std::uint16_t kLfoBase[4] = {0x86, 0xA2, 0xBE, 0xDA};
 

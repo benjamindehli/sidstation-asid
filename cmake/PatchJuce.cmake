@@ -2,7 +2,7 @@
 # the JUCE source tree as the working directory.
 #
 # Each fix replaces exact lines and is skipped when already applied, so the
-# patch step can rerun on an existing checkout. A fix whose lines are not found
+# patch step can rerun on an existing checkout. A fix whose lines are missing
 # stops the configure, which is what should happen after a JUCE bump: check
 # whether JUCE fixed it upstream, then update or drop the fix here.
 #
@@ -46,7 +46,7 @@ function(juce_fix file description)
     endif()
 endfunction()
 
-# No fixes are needed with the JUCE version pinned in CMakeLists.txt. To add one,
-# call juce_fix(file description old new [old new ...]) here, with a comment
-# saying what it fixes, why the plugin cannot work around it from its own code,
+# The JUCE version pinned in CMakeLists.txt builds as it is, so this list is
+# empty. To add a fix, call juce_fix(file description old new [old new ...])
+# here, with a comment saying what it fixes, why only a change to JUCE fixes it,
 # and the upstream issue.

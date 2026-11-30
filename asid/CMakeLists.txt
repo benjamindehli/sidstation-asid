@@ -20,7 +20,8 @@ juce_add_plugin(SidStationAsid
     AU_MAIN_TYPE              kAudioUnitType_MusicDevice
     # The update check reaches an https address, and only on Linux does that
     # take a dependency. macOS and Windows use the system's own networking,
-    # while JUCE's Linux fallback without curl is a plain socket with no TLS.
+    # while JUCE's Linux fallback when curl is left out is a plain, unencrypted
+    # socket.
     # NEEDS_CURL sets JUCE_USE_CURL and links curl together.
     NEEDS_CURL                TRUE
     ${SID_ICON})

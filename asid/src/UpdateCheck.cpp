@@ -12,7 +12,7 @@ namespace asid {
 
 namespace {
 /// Splits a dotted version into its numbers. An empty result means the string
-/// was not a version.
+/// failed to parse as a version.
 juce::Array<int> parts(const juce::String &raw) {
   juce::Array<int> out;
   auto text = raw.trim();
@@ -66,7 +66,7 @@ std::optional<ReleaseInfo> parseReleaseJson(const juce::String &json) {
 
   // The link is opened in a browser, so it may only lead to this project's
   // pages on GitHub, and a ".." could climb out of them. Anything else, or
-  // none, falls back to the releases page.
+  // an empty link, falls back to the releases page.
   if (!info.url.startsWith(kReleasePages) || info.url.contains(".."))
     info.url = kLatestRelease;
 
@@ -79,9 +79,9 @@ namespace {
 ///
 /// Each caller builds a PropertiesFile, uses it and lets it go. A
 /// PropertiesFile is a juce::Timer, and holding one in a static deadlocks the
-/// host when the binary unloads. A plugin keeps nothing in a static, since
-/// the host destroys statics when it unloads the binary, not when the last
-/// instance goes.
+/// host when the binary unloads. A plugin holds all its objects in its
+/// instances. The host destroys statics when it unloads the binary, a separate
+/// moment from when the last instance goes.
 juce::File settingsFile() {
   return juce::File::getSpecialLocation(
              juce::File::userApplicationDataDirectory)
@@ -99,7 +99,7 @@ juce::PropertiesFile::Options settingsOptions() {
 const char *const kAllowed = "updateCheckAllowed";
 const char *const kOffered = "updateCheckOffered";
 
-/// Reads one flag, with the file open for no longer than that.
+/// Reads one flag, with the file open just for that read.
 bool flag(const char *key) {
   juce::PropertiesFile file(settingsFile(), settingsOptions());
   return file.getBoolValue(key, false);

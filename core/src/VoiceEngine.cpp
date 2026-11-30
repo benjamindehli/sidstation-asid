@@ -39,8 +39,8 @@ std::vector<VoiceAction> VoiceEngine::noteOn(int channel, int midiNote,
   // Play the overlap as true legato: keep the envelope running and just move
   // the pitch. A re-attack here would reload the SID's shared ADSR rate
   // counter, which on the 6581 can stall a fast retrigger into silence (worse
-  // the longer the release). A fresh note (nothing sounding) still attacks
-  // normally.
+  // the longer the release). A fresh note (the first held note on this
+  // oscillator) still attacks normally.
   a.retrigger = !wasSounding;
   a.sidNote = sidNoteFromMidi(midiNote, offset);
   a.midiNote = midiNote;
@@ -60,7 +60,7 @@ std::vector<VoiceAction> VoiceEngine::noteOff(int channel, int midiNote) {
   const bool wasActive = (stack.back() == midiNote);
   stack.erase(std::remove(stack.begin(), stack.end(), midiNote), stack.end());
 
-  // Releasing an older, non sounding note changes nothing audible.
+  // Releasing an older note from lower in the stack leaves the sound as it is.
   if (!wasActive)
     return {};
 
@@ -68,12 +68,13 @@ std::vector<VoiceAction> VoiceEngine::noteOff(int channel, int midiNote) {
   a.oscillator = osc;
   a.midiNote = midiNote;
   if (stack.empty()) {
-    a.gateOn = false; // nothing left on this oscillator, release it
+    a.gateOn =
+        false; // that was the last held note on this oscillator, release it
     return {a};
   }
   // Fall back to the most recently held note that is still down. This is a
-  // legato transition (a note is still sounding), so retune without
-  // re-attacking.
+  // legato transition (a note is still sounding), so retune and keep the
+  // envelope running.
   const int nt = stack.back();
   a.gateOn = true;
   a.retrigger = false;

@@ -16,8 +16,8 @@ $(BIN): $(SRC) $(TEST) $(wildcard include/sidstation/*.h)
 	$(CXX) $(CXXFLAGS) $(SRC) $(TEST) -o $(BIN)
 
 # The same tests with the address and undefined behaviour sanitizers, which the
-# sanitizers job in CI runs. The run fails on the first report rather than
-# carrying on, since nothing reads this log but a person.
+# sanitizers job in CI runs. The run fails on the first report, since only a
+# person reads this log.
 SAN_BIN   := build/tests-san
 SAN_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all \
              -fno-omit-frame-pointer -g

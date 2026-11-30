@@ -9,14 +9,14 @@ Three cards are written, all with the same wording and palette:
 
 Google picks between aspect ratios when it builds an article rich result, so all
 three are listed in each page's JSON-LD. The taller two are laid out from
-scratch rather than cropped from the 16:9 card, which would cut the text.
+scratch. Cropping the 16:9 card would cut the text.
 
 The site uses the PETSCII pixel font (asid/assets/SidStationC64.ttf). That font
 builds each glyph from one separate rectangle per pixel row, so letting FreeType
 rasterize it leaves faint anti-aliased seams where the rectangles abut (they show
 up as a gap under serifs like the "I"). To avoid that, this script reads each
 glyph's outline, samples it to the 8x8 pixel grid itself, and draws solid blocks,
-so the text is pixel-perfect with no seams, no anti-aliasing and no JPEG ringing.
+so the text is pixel-perfect, free of seams, anti-aliasing and JPEG ringing.
 
 Run from anywhere:  python3 packaging/make-og.py
 Needs:              pip install Pillow fonttools

@@ -9,27 +9,26 @@ assistants and agents fetch documentation as they work and do better with
 Markdown than with a page full of layout, which is the audience this is for.
 The protocol and ASID timing pages are the ones most likely to be fetched that
 way, by someone writing their own ASID tooling. Search and answer engines read
-the HTML, and nothing about the HTML changes here.
+the HTML, and this script leaves the HTML as it is.
 
-The copies are generated rather than written, because a second hand kept copy
+The copies are generated, because a second hand kept copy
 of every page would drift, and this site already has checks because of drift
-exactly like that. The HTML stays the only thing anyone edits. --check writes
-nothing and exits 1 when a copy is missing or out of date, which is what CI
+exactly like that. The HTML stays the only thing anyone edits. --check only
+reads, and exits 1 when a copy is missing or out of date, which is what CI
 runs. The release workflow regenerates them after stamping, because the
 download section in <main> names the version.
 
 Links become absolute URLs on the published site. A Markdown file is often read
-somewhere other than where it is served, and a relative link means nothing
-there. Images keep their alt text and point at the file the page's <img> uses.
+away from where it is served, and a relative link breaks there. Images keep their alt text and point at the file the page's <img> uses.
 
 Every page also has to carry a <link rel="alternate" type="text/markdown"> to
 its copy, which is how a tool that has the HTML finds the Markdown. A page
-without one stops the run, so a new page cannot quietly be left out.
+missing one stops the run, so every new page gets its copy.
 
 Standard library only, on purpose: the pages use a small, fixed set of elements,
 and a converter for exactly those is shorter than pinning one more dependency.
-An element outside that set stops the run rather than being dropped, so a page
-that grows a new kind of markup fails here instead of losing content.
+An element outside that set stops the run, so a page that grows a new kind of
+markup fails here. Dropping the element would lose content.
 """
 
 import argparse
@@ -46,11 +45,11 @@ BASE_URL = "https://benjamindehli.github.io/sidstation-asid/"
 
 ALTERNATE = re.compile(r'<link rel="alternate" type="text/markdown" href="index\.md" />')
 
-# Elements that hold other blocks and contribute nothing of their own.
+# Elements that hold other blocks and contribute only their children.
 CONTAINERS = {"main", "header", "section", "div", "picture"}
 # Elements whose content is read as running text.
 INLINE = {"a", "strong", "em", "code", "span"}
-# Elements that carry nothing a reader of the Markdown needs: the "On this page"
+# Elements the Markdown skips: the "On this page"
 # list repeats the headings, and the rest is layout or decoration.
 SKIPPED = {"source", "svg", "path", "button"}
 VOID = {"img", "source", "br", "hr", "meta", "link", "input"}
