@@ -172,16 +172,14 @@
                     <h2>Direct Program is dead on OS 1.11 R34</h2>
                     <p class="lead">
                         The SidStation Owners Manual (r22b, OS 1.1) documents a SysEx Direct Program message that sets a single parameter at a live
-                        memory address. It is the obvious way to drive the unit from software, and the documentation gives no hint that it might not
-                        work.
+                        memory address. It is the obvious way to drive the unit from software, and the documentation presents it as working.
                     </p>
                     <p class="lead">
-                        On OS 1.11 R34 firmware the unit does not honour it. Direct Program messages arrive intact, and the unit ignores them. That
-                        was confirmed by sending a cutoff and a transpose value, storing the patch on the unit and dumping it back: the patch still
-                        read the previously stored values, so Direct Program reaches not even the edit buffer. Reading patch dumps over SysEx does
-                        work on the same firmware, and so does ASID mode, which is what made the difference. This single finding is the reason the
-                        plugin streams raw SID registers rather than editing patch parameters, and it is worth knowing before you spend time building
-                        against the documented path.
+                        On OS 1.11 R34 firmware the unit ignores it. Direct Program messages arrive intact, and the unit discards them. That was
+                        confirmed by sending a cutoff and a transpose value, storing the patch on the unit and dumping it back: the patch still read
+                        the previously stored values, so Direct Program falls short of even the edit buffer. Reading patch dumps over SysEx does work
+                        on the same firmware, and so does ASID mode, which is what made the difference. This single finding is the reason the plugin
+                        streams raw SID registers, and it is worth knowing before you spend time building against the documented path.
                     </p>
                 </div>
             </section>
@@ -191,8 +189,8 @@
                     <h2>ASID: streaming raw SID registers</h2>
                     <p class="lead">
                         ASID bypasses the SidStation patch engine entirely and writes the MOS6581 chip registers directly. That reaches everything the
-                        chip can do, including parameters MIDI CC cannot touch (waveform selection, resonance, filter mode), and it gives genuinely
-                        independent per-voice play, because each SID voice has its own frequency and gate.
+                        chip can do, including parameters outside the reach of MIDI CC (waveform selection, resonance, filter mode), and it gives
+                        genuinely independent per-voice play, because each SID voice has its own frequency and gate.
                     </p>
                     <p class="lead">The frame, confirmed against the Jouni Paulus specification and the vap decoder:</p>
                     <pre>F0 2D 4E [mask1..4] [msb1..4] [data...] F7</pre>
@@ -202,8 +200,8 @@
                         slot order.
                     </p>
                     <p class="lead">
-                        The unit has to be put into ASID mode from its front panel first. Nothing on the MIDI side can do it for you, which is the
-                        most common reason a correctly built ASID stream produces silence.
+                        The unit has to be put into ASID mode from its front panel first. The front panel is the only way in, and skipping that step
+                        is the most common reason a correctly built ASID stream produces silence.
                     </p>
                     <p class="lead">
                         Getting the frame right is only half of it. When the writes land, how many of them the unit will take, and what the envelope
@@ -215,9 +213,7 @@
             <section id="address-spaces">
                 <div class="wrap">
                     <h2>Two address spaces</h2>
-                    <p class="lead">
-                        The SidStation exposes its parameters through two different memory layouts, and they do not agree with each other.
-                    </p>
+                    <p class="lead">The SidStation exposes its parameters through two different memory layouts, and they differ from each other.</p>
                     <h3>Direct Program map</h3>
                     <p class="lead">
                         Sparse live memory addresses, one parameter per message. Oscillator 1 sits at base 0x47 with a 21 byte stride, and LFO 1 at
@@ -244,14 +240,14 @@
                     <h2>What real patch banks revealed</h2>
                     <p class="lead">
                         The codec was validated against four real SidStation .syx banks (Giraya, Klaus P Rausch, Ninjabank, Presets_r1), roughly 90 to
-                        100 patches each. Four things came out of that which the manual does not tell you.
+                        100 patches each. Four things came out of that which are missing from the manual.
                     </p>
-                    <h3>Sending a bank is destructive, sending a patch is not</h3>
+                    <h3>Sending a bank is destructive, sending one patch leaves the others in place</h3>
                     <p class="lead">
                         A bank file is one PatchAllClear (0x01) followed by, for each of 128 slots, either a PatchDump (0x02) or a SkipPatch (0x03).
-                        Because it opens by wiping patch memory, sending a whole bank file would clear the unit before writing anything. That is read
-                        off the file structure rather than tested: sending patches to a unit on this firmware is untested here, and may not work at
-                        all, so treat a bank file as destructive and keep a backup either way.
+                        Because it opens by wiping patch memory, sending a whole bank file would clear the unit first and then write the patches. That
+                        is read off the file structure. Sending patches to a unit on this firmware is untested here, and may fail entirely, so treat a
+                        bank file as destructive and keep a backup either way.
                     </p>
                     <h3>The size field is unreliable</h3>
                     <p class="lead">
@@ -261,13 +257,13 @@
                     </p>
                     <h3>There is an older init sequence</h3>
                     <p class="lead">
-                        SidStation_Presets_r1.syx opens with F0 00 45 01 00 rather than F0 00 20 3C 01 00. It is safer to reject that than to risk
-                        mis-parsing it as the current format.
+                        SidStation_Presets_r1.syx opens with F0 00 45 01 00, where the current format has F0 00 20 3C 01 00. It is safer to reject
+                        that than to risk mis-parsing it as the current format.
                     </p>
                     <h3>Bulk sends have to be paced</h3>
                     <p class="lead">
                         Elektron's own C6 tool allows 5 to 50 ms between packets. A zero delay burst overflows the unit and fails silently, which
-                        looks exactly like a protocol bug and is not one.
+                        looks exactly like a protocol bug and is a pacing problem.
                     </p>
                 </div>
             </section>
@@ -281,8 +277,9 @@
                         into named parameters would need.
                     </p>
                     <p class="lead">
-                        Table data for the arpeggiator and waveform sequences, at Direct Program positions from 0x176 up, is not modelled. The plugin
-                        runs its own eight step wavetable over ASID instead, which <a href="../sound-design/#wavetable">sound design</a> covers.
+                        Table data for the arpeggiator and waveform sequences, at Direct Program positions from 0x176 up, is still unmodelled. The
+                        plugin runs its own eight step wavetable over ASID for that, which
+                        <a href="../sound-design/#wavetable">sound design</a> covers.
                     </p>
                     <p class="lead">
                         All of this comes from one unit on OS 1.11 R34. If your firmware behaves differently, particularly if Direct Program works for

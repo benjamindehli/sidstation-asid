@@ -16,8 +16,8 @@
     --fg: #c2bef1;
     /* Borders only. Too dark for text, which is what --muted is for. */
     --dim: #6461bd;
-    /* Footer text. Safe on --bg (4.92) and nowhere else: it drops to 3.22 on
-       --screen, so do not reach for it inside an .alt section. */
+    /* Footer text. Safe on --bg (4.92) only: it drops to 3.22 on
+       --screen, so keep it out of .alt sections. */
     --muted: #9c9ad6;
     --hot: #ffffff;
     /* Decoration: button fill, card rules. Fails as text on --screen at 3.46. */
@@ -34,16 +34,16 @@
 
 html {
     scroll-behavior: smooth;
-    /* Clears the pinned nav, so a jump to #modulation or #tabs does not land the
-       heading underneath it. Generous enough to cover the nav wrapping to two
-       lines on a narrow screen, since CSS cannot read its height. */
+    /* Clears the pinned nav, so a jump to #modulation or #tabs lands the
+       heading below it. Generous enough to cover the nav wrapping to two
+       lines on a narrow screen, since its height is unknown to CSS. */
     scroll-padding-top: 76px;
 }
 
 /* The smooth scroll above animates a whole page of travel on every .toc link,
    which is the kind of movement that triggers motion sickness. Honour the
    system setting and jump instead. The scroll-padding still applies either way,
-   so the landing position does not change, only how it is reached. */
+   so the landing position stays the same and only the way there changes. */
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;
@@ -86,15 +86,15 @@ a:hover {
     padding: 0 24px;
 }
 
-/* Skip link, the first focusable thing in the body on every page. Without it a
-   keyboard or screen reader user pays the Menu button plus six nav links on
-   every page before reaching anything specific to it (WCAG 2.4.1).
+/* Skip link, the first focusable thing in the body on every page. It lets a
+   keyboard or screen reader user jump past the Menu button and six nav links,
+   which otherwise come before anything specific to the page (WCAG 2.4.1).
 
-   Moved off screen rather than hidden with display:none or visibility:hidden,
-   either of which would take it out of the tab order and leave nothing to
-   focus. Fixed rather than absolute, so it is still in the viewport if focus
-   reaches it after a scroll: absolute would place it relative to the document
-   and put it back above the top of the page. The z-index clears the nav, which
+   Moved off screen. Hiding it with display:none or visibility:hidden would
+   take it out of the tab order and so out of reach of focus. Fixed, so it is
+   still in the viewport if focus reaches it after a scroll. Absolute would
+   place it relative to the document and put it back above the top of the
+   page. The z-index clears the nav, which
    is 10 and sticky, and would otherwise paint over it. --hot on --panel is
    10.69:1, styled off --panel and --dim like the Menu button and every other
    field on the site. */
@@ -116,10 +116,10 @@ a:hover {
 .skip:focus {
     top: 12px;
 }
-/* main carries tabindex="-1" purely so the skip link lands focus there in every
-   browser, rather than only moving the scroll position. It is never in the tab
-   order itself, so a ring around the whole page body would only ever appear as
-   a side effect of following the link. */
+/* main carries tabindex="-1" purely so the skip link moves focus there in every
+   browser. Some browsers otherwise move only the scroll position. Focus reaches
+   main by the link alone, so a ring around the whole page body would only ever
+   appear as a side effect of following the link. */
 main:focus {
     outline: none;
 }
@@ -127,19 +127,19 @@ main:focus {
 /* Site navigation, above the hero on every page, so any page is one click from
    anywhere. --fg on --bg is 7.33:1.
 
-   It stays pinned to the top of the viewport. Sticky rather than fixed: it is the
-   first element in the body, so it pins from the start either way, but sticky
-   keeps its place in the flow, which means no spacer under it and nothing to get
-   wrong when the links wrap to a second line on a narrow screen. The z-index is
+   It stays pinned to the top of the viewport. Sticky: it is the first element in
+   the body, so fixed would pin it from the start too, but sticky keeps its place
+   in the flow. The content below then starts under it by itself, also when the
+   links wrap to a second line on a narrow screen. The z-index is
    needed because the hero that follows is a positioned element and would
    otherwise paint over it.
 
-   The bottom edge is --dim (the palette's border tone) rather than --panel, and
-   there is no shadow. Pinned, the bar keeps its --bg fill over whatever scrolls
+   The bottom edge is --dim (the palette's border tone), and the bar is flat.
+   Pinned, the bar keeps its --bg fill over whatever scrolls
    under it, and --bg on a normal section is the same colour at 1.00, so the edge
    is the only thing marking where the bar ends: --panel manages 1.21 against the
    body and disappears, where --dim is 2.45 there and 1.60 over the hero. A
-   shadow was tried here and read as a stripe, since the site is otherwise flat
+   shadow here reads as a stripe, since the site is otherwise flat
    and the h1's drop shadow only works because it sits on letterforms. */
 .topnav {
     position: sticky;
@@ -158,8 +158,7 @@ main:focus {
 }
 /* Spread across the same .wrap the text and screenshots use, so the first and
    last link sit flush with the content edges either side. The gap becomes a
-   minimum rather than the actual spacing, and still sets the row gap if a link
-   ever wraps. */
+   minimum spacing, and still sets the row gap if a link ever wraps. */
 .topnav .navlinks {
     display: flex;
     flex-wrap: wrap;
@@ -178,9 +177,9 @@ main:focus {
 
 /* The Menu button. Hidden by default, and revealed only inside the narrow-screen
    query below, and there only when scripting is on: .js is set inline in each
-   page's head so the swap happens before first paint rather than as a flash of
-   the wide layout. With JS off nothing here applies and the links stay a plain
-   wrapping row, which is what the site did before the button existed. Styled off
+   page's head so the swap happens before first paint and the narrow layout is
+   the first one drawn. With JS off only the hidden default applies and the
+   links stay a plain wrapping row, which is what the site did before the button existed. Styled off
    --panel and --dim like every other field on the site (--fg on --panel is
    6.07:1). */
 .navtoggle {
@@ -204,7 +203,7 @@ main:focus {
    The .98 keeps a fractional viewport width, which browser zoom produces, from
    landing in the gap between the two layouts.
 
-   That figure is measured rather than guessed, and it moves whenever a link is
+   That figure is measured, and it moves whenever a link is
    added or renamed: the nav font is a monospace at 12px with 0.05em of letter
    spacing, so a label costs 12.6px per character, and the row costs the labels
    plus 20px per gap. Six labels come to 969px, which is why .wrap is 1024 (976
@@ -216,8 +215,8 @@ main:focus {
     .js .navlinks {
         display: none;
     }
-    /* Open: a stacked list under the button. Column, so space-between has nothing
-       to spread, and the padding gives each link a comfortable tap target. */
+    /* Open: a stacked list under the button. Column, so space-between has zero
+       free space to spread, and the padding gives each link a comfortable tap target. */
     .js .navlinks.open {
         display: flex;
         flex-direction: column;
@@ -345,9 +344,9 @@ section h2 {
     font-size: clamp(22px, 4vw, 32px);
     margin: 0 0 8px;
 }
-/* No max-width here, nor on .shot p or .steps. Text runs to the same edge as the
-   screenshots and cards, which are .wrap wide, so every block on a page shares one
-   left and right edge. Change .wrap to change the measure, not these. */
+/* Width comes from .wrap here, and on .shot p and .steps too. Text runs to the
+   same edge as the screenshots and cards, which are .wrap wide, so every block on
+   a page shares one left and right edge. Change .wrap to change the measure. */
 .lead {
     color: var(--fg);
 }
@@ -357,20 +356,20 @@ section h2 {
 
 /* On this page. The five article pages each run five to seven sections deep, so
    their h2s scroll well out of reach and the section anchors they already carry
-   were only findable by reading the source. Not on the landing page, where the
-   hero's Download button is what should be reached first, and not on the 404,
-   which is a list of links already.
+   were only findable by reading the source. Article pages only. On the landing
+   page the hero's Download button is what should be reached first, and the 404
+   is a list of links already.
 
-   No panel fill or card border: the list sits between the hero and the first
-   h2, where a second filled block would read as another section rather than as
-   a way into the one below. The rule down the left is the same idiom as pre.
-   Jump targets already land clear of the pinned nav, from scroll-padding-top on
-   html, so there is nothing to add per anchor here. */
+   Drawn plain on the page background: the list sits between the hero and the
+   first h2, where a second filled block with a card border would read as
+   another section. The list is a way into the section below. The rule down the
+   left is the same idiom as pre. Jump targets already land clear of the pinned
+   nav, from scroll-padding-top on html, so each anchor works as it is. */
 .toc {
     padding: 46px 0 0;
 }
-/* --hot is 12.90:1 on --bg. Sized like a .card h3 rather than a section h2, so
-   the label does not compete with the headings it lists. */
+/* --hot is 12.90:1 on --bg. Sized like a .card h3, smaller than a section h2,
+   so the label stays quieter than the headings it lists. */
 .toc h2 {
     font-family: "SidStationC64", monospace;
     text-transform: uppercase;
@@ -388,7 +387,7 @@ section h2 {
     margin-bottom: 7px;
 }
 /* 7.33:1 on --bg, which is the only background these sit on: every page's first
-   section is a plain one, so the list is never painted on --screen. */
+   section is a plain one, so the list always sits on --bg. */
 .toc a {
     color: var(--link);
 }
@@ -428,16 +427,16 @@ section h2 {
 
 /* Download cards. The same block as the feature cards, so they inherit the
    --panel fill, the coloured top rule and the three-across grid that collapses
-   to one on a narrow screen. What differs is that each ends in a button, and
-   carries prose rather than a list, so the spacing is set here instead of by
+   to one on a narrow screen. What differs is that each ends in a button and
+   carries prose, so the spacing is set here. The feature cards get theirs from
    .card ul. */
 #download .card p {
     margin: 0 0 14px;
 }
 /* The file names are long and unbroken: the Linux one is 41 characters, which
-   at this size is wider than a card at the grid's 260px minimum. Nothing in a
-   file name is a break opportunity to a browser, not even the hyphens, so
-   without this it would simply overflow the card. #ddd9ff is 7.86:1 on
+   at this size is wider than a card at the grid's 260px minimum. A browser
+   reads a whole file name as one unbreakable word, hyphens included, so this
+   rule is what keeps it inside the card. #ddd9ff is 7.86:1 on
    --panel, the same code colour the install table uses. */
 #download .card code {
     color: #ddd9ff;
@@ -445,7 +444,7 @@ section h2 {
     overflow-wrap: anywhere;
 }
 /* .btn carries 6px of margin for the hero, where buttons sit side by side. In a
-   card it is the last thing in the box and needs no side margin. */
+   card it is the last thing in the box, so the side margin comes off. */
 #download .card .btn {
     margin: 2px 0 0;
 }
@@ -541,9 +540,9 @@ footer .pixel {
     font-size: 14px;
     color: var(--fg);
 }
-/* The brand line is a standalone heading rather than a link inside a sentence,
-   so it carries no underline at rest. It gets one on hover and on keyboard
-   focus, so it is never colour alone that marks it as a link. */
+/* The brand line is a standalone heading, so it shows its underline only on
+   hover and on keyboard focus. The underline then marks it as a link alongside
+   the colour. */
 footer .pixel a {
     color: inherit;
     text-decoration: none;

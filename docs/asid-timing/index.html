@@ -56,7 +56,7 @@
                         "@type": "TechArticle",
                         "@id": "https://benjamindehli.github.io/sidstation-asid/asid-timing/#article",
                         "headline": "Driving a SidStation over ASID: timing and write behaviour",
-                        "description": "Behaviour you have to design around when streaming ASID to an Elektron SidStation from a DAW: writes apply one message late, the unit accepts roughly one update per SID frame, the 6581 envelope rate counter can swallow a note, and MIDI cannot be sent from the audio thread. Validated on OS 1.11 R34.",
+                        "description": "Behaviour you have to design around when streaming ASID to an Elektron SidStation from a DAW: writes apply one message late, the unit accepts roughly one update per SID frame, the 6581 envelope rate counter can swallow a note, and MIDI has to be sent from a dedicated thread, away from the audio thread. Validated on OS 1.11 R34.",
                         "url": "https://benjamindehli.github.io/sidstation-asid/asid-timing/",
                         "image": [
                             "https://benjamindehli.github.io/sidstation-asid/og-cover.png",
@@ -164,8 +164,8 @@
                         <li><a href="#frame-order">End every frame with the control register</a></li>
                         <li><a href="#even-flow">Every sounding voice has to keep streaming</a></li>
                         <li><a href="#envelope">The 6581 envelope can swallow a note</a></li>
-                        <li><a href="#threading">Do not send MIDI from the audio thread</a></li>
-                        <li><a href="#host-time">You may not get a host clock</a></li>
+                        <li><a href="#threading">Send MIDI from its own thread</a></li>
+                        <li><a href="#host-time">The host clock may be missing</a></li>
                     </ol>
                 </div>
             </nav>
@@ -173,18 +173,18 @@
                 <div class="wrap">
                     <h2>Writes apply one message late</h2>
                     <p class="lead">
-                        This is the single most important thing on this page, and everything below is a consequence of it. A write you send does not
-                        take effect when it arrives. It takes effect when the <em>next</em> message arrives behind it.
+                        This is the single most important thing on this page, and everything below is a consequence of it. A write you send stays
+                        pending when it arrives. It takes effect when the <em>next</em> message arrives behind it.
                     </p>
                     <p class="lead">
                         A lone write therefore hangs pending, indefinitely, until something else happens to follow it. That is why a note-off can
-                        leave a voice sounding forever, and why a correct-looking stream produces the previous note instead of the current one.
+                        leave a voice sounding forever, and why a correct-looking stream plays the previous note.
                     </p>
                     <p class="lead">
                         For gating, the way through is to write the control register twice inside a single frame, through its primary slot and then
                         its secondary slot, so the unit applies them in order within that one frame. A note-on writes gate low then high, retriggering
-                        the envelope atomically. A note-off writes gate low twice. A plain single control write is not applied reliably. In this
-                        codebase that is <code>encodeAsidDoubleControl</code>.
+                        the envelope atomically. A note-off writes gate low twice. A plain single control write applies unreliably. In this codebase
+                        that is <code>encodeAsidDoubleControl</code>.
                     </p>
                 </div>
             </section>
@@ -193,16 +193,16 @@
                 <div class="wrap">
                     <h2>About one update per SID frame</h2>
                     <p class="lead">
-                        The unit applies roughly one ASID update per SID frame, near 50 Hz at PAL. Exceed that and updates are dropped, not queued.
+                        The unit applies roughly one ASID update per SID frame, near 50 Hz at PAL. Exceed that and the extra updates are dropped.
                     </p>
                     <p class="lead">
                         The trap is sending each modulation source as its own frame at its own rate. Pitch, pulse width, cutoff and a wavetable each
-                        streaming independently will overrun the limit as soon as two of them run fast, and the symptom is not a clean slowdown: one
-                        source starves and lurches between values while another looks fine.
+                        streaming independently will overrun the limit as soon as two of them run fast, and the symptom is uneven: one source starves
+                        and lurches between values while another looks fine.
                     </p>
                     <p class="lead">
-                        Run one modulation clock for the whole voice instead. Each tick, sample every source, collect the SID registers that actually
-                        changed, and send a single combined frame. The frame rate is then fixed regardless of how many modulations are active.
+                        Run one modulation clock for the whole voice. Each tick, sample every source, collect the SID registers that actually changed,
+                        and send a single combined frame. The frame rate is then fixed regardless of how many modulations are active.
                     </p>
                 </div>
             </section>
@@ -219,11 +219,11 @@
                         bytes leaves the high byte last, so the oscillator runs with the new low byte and the <em>old</em> high byte until the next
                         frame arrives, which is a wrong intermediate pitch. On one voice the next frame comes on schedule and it is barely audible.
                         With two voices interleaving, the flush lands at uneven times and the glide sounds sluggish, worse at lower modulation rates.
-                        The MIDI meter stays low throughout, because it is a timing problem and not a traffic one.
+                        The MIDI meter stays low throughout, because the problem is timing, and the traffic is normal.
                     </p>
                     <p class="lead">
                         Ending each frame with the voice's control register, the highest slot, flushes the frequency and pulse width bytes ahead of it
-                        within the same frame. Note-on frames never had the problem because they already end in control writes.
+                        within the same frame. Note-on frames are clean already, because they end in control writes.
                     </p>
                 </div>
             </section>
@@ -232,14 +232,13 @@
                 <div class="wrap">
                     <h2>Every sounding voice has to keep streaming</h2>
                     <p class="lead">
-                        A voice that modulates sends a steady flow of frames. A voice merely holding a note sends almost nothing. Put those two
-                        together and the quiet voice is the one that breaks: its sparse writes get flushed at unpredictable times by the busy voice's
-                        traffic.
+                        A voice that modulates sends a steady flow of frames. A voice merely holding a note sends very little. Put those two together
+                        and the quiet voice is the one that breaks: its sparse writes get flushed at unpredictable times by the busy voice's traffic.
                     </p>
                     <p class="lead">
-                        The shape of the bug is a good tell. No modulation on either voice is fine. Modulation on both is fine. Modulation on exactly
-                        one mangles the other. Keeping every sounding voice streaming its frequency each tick, modulated or not, evens out the frame
-                        flow and they all flush cleanly.
+                        The shape of the bug is a good tell. Both voices unmodulated is fine. Both modulated is fine. Modulation on exactly one
+                        mangles the other. Keeping every sounding voice streaming its frequency each tick, modulated or not, evens out the frame flow
+                        and they all flush cleanly.
                     </p>
                 </div>
             </section>
@@ -253,8 +252,8 @@
                         ms, and the note is silent for it.
                     </p>
                     <p class="lead">
-                        It tracks the <strong>decay</strong> setting rather than the envelope level, which is what makes it confusing to diagnose.
-                        Decay 0 never drops.
+                        It tracks the <strong>decay</strong> setting, whatever the envelope level, which is what makes it confusing to diagnose. Decay
+                        0 always sounds.
                     </p>
                     <p class="lead">Three things help, and they compose:</p>
                     <p class="lead">
@@ -263,22 +262,21 @@
                     </p>
                     <p class="lead">
                         For a fresh attack landing while a previous note still rings, drain first: force the release nibble to 0 and take the gate
-                        low, then flush that write a few milliseconds later so it actually applies, then attack. Note that a drain is only worth doing
-                        if there is room ahead of the note for it. Stealing that room by delaying the note is worse than not draining, because the
-                        note's own modulation frames will gate the voice on early and the drain's gate-low then cuts it, heard as a burst and then
-                        silence.
+                        low, then flush that write a few milliseconds later so it actually applies, then attack. A drain is only worth doing if there
+                        is room ahead of the note for it. Delaying the note to make that room is worse than skipping the drain, because the note's own
+                        modulation frames will gate the voice on early and the drain's gate-low then cuts it, heard as a burst and then silence.
                     </p>
                     <p class="lead">
                         After a release has finished fading, park the release nibble at 0. It is inaudible, since the envelope is already at zero, but
-                        it leaves the counter cycling on a short period, so the next attack needs no wrap however long the gap. Where draining needs
+                        it leaves the counter cycling on a short period, so the next attack skips the wrap however long the gap. Where draining needs
                         room before a note, this uses the time after one, of which there is plenty.
                     </p>
                     <p class="lead">
-                        Do not retrigger on legato. If a note is already sounding on that oscillator, retune it by writing frequency only and leave
-                        the gate high. Reloading the rate counter is what creates the risk, so a note that never reloads it cannot stall.
+                        On legato, retune in place. If a note is already sounding on that oscillator, retune it by writing frequency only and leave
+                        the gate high. Reloading the rate counter is what creates the risk, so a note that leaves it alone is safe from the stall.
                     </p>
                     <p class="lead">
-                        What is left of the bug after all three, and what to do about it while playing rather than while coding, is in
+                        What is left of the bug after all three, and what to do about it as a player, is in
                         <a href="../troubleshooting/#dropped-notes">troubleshooting</a>.
                     </p>
                 </div>
@@ -286,19 +284,19 @@
 
             <section class="alt" id="threading">
                 <div class="wrap">
-                    <h2>Do not send MIDI from the audio thread</h2>
+                    <h2>Send MIDI from its own thread</h2>
                     <p class="lead">
                         Sending real-time MIDI from inside the audio callback perturbs the host's audio and MIDI clock. In Logic on the Mac's built-in
                         audio it raises "Error while trying to synchronize Audio and MIDI", and it fires with tiny traffic, independent of buffer
-                        size. Standalone stays clean, so it is not load.
+                        size. Standalone stays clean, which rules out load.
                     </p>
                     <p class="lead">
                         Push each frame, with its absolute send time, into a ring buffer and let a dedicated sender thread drain it into a time
-                        ordered queue and do the actual device I/O. The audio callback then never touches the MIDI API.
+                        ordered queue and do the actual device I/O. The MIDI API is then touched by the sender thread alone.
                     </p>
                     <p class="lead">
                         One detail in that queue is easy to miss and expensive to debug:
-                        <strong>break ties by an insertion sequence number, not by time alone</strong>. A note-on emits several frames sharing one
+                        <strong>break ties by an insertion sequence number as well as by time</strong>. A note-on emits several frames sharing one
                         timestamp, and a plain priority queue is free to reorder equal keys. Reordering them scrambles the one-message-late mechanism,
                         and the audible result is the <em>previous</em> note playing on fast passages, masked whenever a modulation stream happens to
                         supply follow-up messages.
@@ -308,22 +306,20 @@
 
             <section id="host-time">
                 <div class="wrap">
-                    <h2>You may not get a host clock</h2>
+                    <h2>The host clock may be missing</h2>
                     <p class="lead">
-                        Logic's AU does not give JUCE a per block host timestamp. It is absent in every transport and selection state, so wall clock
-                        scheduling against the host is simply not available there. The playhead position is available, and that is what you have to
-                        build on.
+                        Logic's AU leaves JUCE's per block host timestamp empty. It is absent in every transport and selection state, so wall clock
+                        scheduling against the host is out of reach there. The playhead position is available, and that is what you have to build on.
                     </p>
                     <p class="lead">
-                        That matters more than it sounds, because hosts do not render every instrument track at the same point relative to the
-                        playhead. Logic renders the selected track live and other instrument tracks ahead of it, so sending immediately makes
-                        unselected tracks play early, and two instances disagree purely because of which track you clicked on.
+                        That matters more than it sounds, because hosts can render instrument tracks at different points relative to the playhead.
+                        Logic renders the selected track live and other instrument tracks ahead of it, so sending immediately makes unselected tracks
+                        play early, and two instances disagree purely because of which track you clicked on.
                     </p>
                     <p class="lead">
-                        The way out is to schedule against the playhead rather than against arrival: have the instances share the minimum offset
-                        between playhead and wall clock, which is the live track's mapping, and schedule every note against that shared reference.
-                        Ahead tracks then delay themselves back into line. A user facing latency trim on top absorbs the remaining offset against the
-                        audio path.
+                        The way out is to schedule against the playhead: have the instances share the minimum offset between playhead and wall clock,
+                        which is the live track's mapping, and schedule every note against that shared reference. Ahead tracks then delay themselves
+                        back into line. A user facing latency trim on top absorbs the remaining offset against the audio path.
                     </p>
                     <p class="lead spaced">
                         All of this was validated against one unit on OS 1.11 R34, in Logic and Standalone. The implementation is in

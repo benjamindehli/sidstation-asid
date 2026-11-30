@@ -1,17 +1,17 @@
 # SidStation ASID
 
-> A free, open source audio plugin (VST3, AU and Standalone) that plays the three SID voices of the Elektron SidStation hardware synth, sometimes written SID Station, from a DAW. It streams raw MOS6581 SID registers over the ASID protocol rather than sending MIDI CC, so each voice gets its own pitch, gate and register writes. One plugin instance drives one voice.
+> A free, open source audio plugin (VST3, AU and Standalone) that plays the three SID voices of the Elektron SidStation hardware synth, sometimes written SID Station, from a DAW. It streams raw MOS6581 SID registers over the ASID protocol, so each voice gets its own pitch, gate and register writes. One plugin instance drives one voice.
 
 Key facts, since they are easy to get wrong:
 
-- It requires Elektron SidStation hardware. It contains no SID emulation and makes no sound on its own.
+- It requires Elektron SidStation hardware. It is a controller only, and the SID chip in the SidStation makes all of the sound.
 - The hardware must be put into ASID mode from its front panel before the plugin can drive it.
 - One instance drives one voice, so playing all three voices polyphonically means three instances on three DAW tracks, each set to a different voice.
-- ASID is used because the SysEx Direct Program path is dead on OS 1.11 R34 firmware, not by preference. That finding is what shaped the whole design.
+- ASID is used because the documented path, SysEx Direct Program, is dead on OS 1.11 R34 firmware. That finding is what shaped the whole design.
 - Presets are the plugin's own voice sounds, saved to disk as files that live outside both the DAW project and the unit's own memory.
-- The formats are VST3, AU and Standalone. There is no AAX build, so it does not load in Pro Tools at all, and the way around that is the Standalone app or an AAX plugin host.
+- The formats are VST3, AU and Standalone. Pro Tools loads AAX only, so the way into Pro Tools is the Standalone app or an AAX plugin host.
 
-Current release is 1.3.0 (2026-11-22), licensed GPL v3, by Benjamin Dehli under Dehli Musikk. There are builds for macOS, Windows and Linux. The macOS build needs 10.15 or later, is universal for Apple Silicon and Intel, and is signed and notarized: its AU installs to /Library/Audio/Plug-Ins/Components, the VST3 to /Library/Audio/Plug-Ins/VST3, the Standalone to /Applications. Windows ships an Inno Setup installer and Linux an x86_64 tarball, both carrying the VST3 and Standalone (AU is macOS only) and neither signed. Only the macOS build has been tested against real hardware. This is an independent project, not affiliated with or endorsed by Elektron.
+Current release is 1.3.0 (2026-11-22), licensed GPL v3, by Benjamin Dehli under Dehli Musikk. There are builds for macOS, Windows and Linux. The macOS build needs 10.15 or later, is universal for Apple Silicon and Intel, and is signed and notarized: its AU installs to /Library/Audio/Plug-Ins/Components, the VST3 to /Library/Audio/Plug-Ins/VST3, the Standalone to /Applications. Windows ships an Inno Setup installer and Linux an x86_64 tarball, both carrying the VST3 and Standalone (AU is macOS only) and both unsigned. Only the macOS build has been tested against real hardware. This is an independent project, not affiliated with or endorsed by Elektron.
 
 ## Docs
 
@@ -19,18 +19,18 @@ Every page below is also available as Markdown, at index.md under its URL. For e
 
 - [Landing page](https://benjamindehli.github.io/sidstation-asid/): what the plugin does, the four tabs (Voice, Wavetable, Modulation, Global), install steps, screenshots, and answers to common questions: whether it needs the hardware, whether other ASID devices work, which DAWs it runs in, chords, bouncing, and the licence.
 - [README](https://github.com/benjamindehli/sidstation-asid/blob/main/README.md): the same ground in more detail, plus the repository layout and build instructions.
-- [DAW setup](https://benjamindehli.github.io/sidstation-asid/daw-setup/): running it in Ableton Live, Logic Pro, Cubase, Reaper, Bitwig and FL Studio. The plugin opens the MIDI port itself rather than taking routed MIDI from the host, the port is shared by every instance, and the audio has to come back on a separate track fed by the interface input, since the plugin's own track is silent. Also what the three instances share, the Latency trim, and why an offline bounce captures nothing.
+- [DAW setup](https://benjamindehli.github.io/sidstation-asid/daw-setup/): running it in Ableton Live, Logic Pro, Cubase, Reaper, Bitwig and FL Studio. The plugin opens the MIDI port itself, outside the host's MIDI routing, the port is shared by every instance, and the audio has to come back on a separate track fed by the interface input, since the plugin's own track is silent. Also what the three instances share, the Latency trim, and why an offline bounce captures silence.
 - [ASID protocol](https://benjamindehli.github.io/sidstation-asid/protocol/): what talking to real hardware turned up, including the frame format, the two address spaces, the dead Direct Program path on OS 1.11 R34, and findings from four real patch banks.
 - [Sound design](https://benjamindehli.github.io/sidstation-asid/sound-design/): the eight step wavetable, the three LFOs, disk based presets, and the SID chip rules that decide which waveform, ring and sync combinations do anything.
 - [Troubleshooting](https://benjamindehli.github.io/sidstation-asid/troubleshooting/): no sound, only one voice, notes playing slightly sharp before 1.2.1, notes dropping on fast passages, uneven modulation, and trimming note timing against a DAW.
-- [ASID timing](https://benjamindehli.github.io/sidstation-asid/asid-timing/): the behaviour to design around when streaming ASID from a DAW. Writes apply one message late, the unit accepts about one update per SID frame, the 6581 envelope rate counter can swallow a note, and MIDI must not be sent from the audio thread.
+- [ASID timing](https://benjamindehli.github.io/sidstation-asid/asid-timing/): the behaviour to design around when streaming ASID from a DAW. Writes apply one message late, the unit accepts about one update per SID frame, the 6581 envelope rate counter can swallow a note, and MIDI has to be sent from a dedicated thread, away from the audio thread.
 - [Protocol source](https://github.com/benjamindehli/sidstation-asid/blob/main/core/README.md): the same ground alongside the code that implements it.
 - [Releases](https://github.com/benjamindehli/sidstation-asid/releases/latest): the signed and notarized macOS DMG, the Windows setup installer and the Linux tarball.
 
 ## Source
 
 - [Repository](https://github.com/benjamindehli/sidstation-asid): C++17 and JUCE, built with CMake.
-- [core/](https://github.com/benjamindehli/sidstation-asid/tree/main/core): framework agnostic library for the SidStation MIDI, SysEx and ASID protocols. No dependencies, has its own tests.
+- [core/](https://github.com/benjamindehli/sidstation-asid/tree/main/core): framework agnostic library for the SidStation MIDI, SysEx and ASID protocols. Standard library only, with its own tests.
 - [asid/](https://github.com/benjamindehli/sidstation-asid/tree/main/asid): the plugin, its JUCE UI and its MIDI device layer.
 - [probe/](https://github.com/benjamindehli/sidstation-asid/tree/main/probe): command line tool for checking the protocol against real hardware.
 

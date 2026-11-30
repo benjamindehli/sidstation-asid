@@ -8,7 +8,7 @@ Web page: https://benjamindehli.github.io/sidstation-asid/
 
 ## What it is
 
-The Elektron SidStation, sometimes written SID Station, is a hardware synth built around the MOS6581 SID chip from the Commodore 64. SidStation ASID streams raw SID registers over the ASID protocol instead of sending MIDI CC, so every register is reachable and each voice gets its own pitch and gate. One instance drives one voice. Put an instance on each of three DAW tracks, pick a voice per track, and the three voices become three monosynths you can sequence apart. Getting that out of the SidStation on its own is awkward.
+The Elektron SidStation, sometimes written SID Station, is a hardware synth built around the MOS6581 SID chip from the Commodore 64. SidStation ASID streams raw SID registers over the ASID protocol, so every register is reachable and each voice gets its own pitch and gate. One instance drives one voice. Put an instance on each of three DAW tracks, pick a voice per track, and the three voices become three monosynths you can sequence apart. Getting that out of the SidStation on its own is awkward.
 
 ## What it does
 
@@ -67,7 +67,7 @@ Version 1.3.0, free and GPL v3. One file per platform, each carrying every plugi
 
 ### macOS
 
-10.15 or later, Apple Silicon and Intel. Signed and notarized, so it opens without a Gatekeeper warning.
+10.15 or later, Apple Silicon and Intel. Signed and notarized, so Gatekeeper lets it open straight away.
 
 Installs the AU, the VST3 and the Standalone. The largest of the three files, since it carries universal builds of all three.
 
@@ -79,7 +79,7 @@ Installs the AU, the VST3 and the Standalone. The largest of the three files, si
 
 An Inno Setup installer. Unsigned, so SmartScreen may warn: choose More info, then Run anyway.
 
-Installs the VST3 and the Standalone. There is no AU, which is a macOS format.
+Installs the VST3 and the Standalone. AU is a macOS-only format.
 
 `SidStation-ASID-1.3.0-setup.exe`
 
@@ -87,7 +87,7 @@ Installs the VST3 and the Standalone. There is no AU, which is a macOS format.
 
 ### Linux
 
-An x86_64 tarball, unsigned. Nothing is installed for you: copy the VST3 into place and run the Standalone where it lands.
+An x86_64 tarball, unsigned. You install it by hand: copy the VST3 into place and run the Standalone where it lands.
 
 Carries the VST3 and the Standalone, plus install notes and the licence.
 
@@ -95,15 +95,15 @@ Carries the VST3 and the Standalone, plus install notes and the licence.
 
 [Download for Linux](https://github.com/benjamindehli/sidstation-asid/releases/download/v1.3.0/SidStation-ASID-1.3.0-linux-x86_64.tar.gz)
 
-All three need an Elektron SidStation. The plugin contains no SID emulation and makes no sound on its own. Only the macOS build has been tested against real hardware so far. [Install steps](https://benjamindehli.github.io/sidstation-asid/#install) are below.
+All three need an Elektron SidStation. The plugin is a controller only, and the SID chip in the SidStation makes all of the sound. Only the macOS build has been tested against real hardware so far. [Install steps](https://benjamindehli.github.io/sidstation-asid/#install) are below.
 
 ## Install
 
-The three files are in [download](https://benjamindehli.github.io/sidstation-asid/#download) above. The macOS build is signed and notarized. The Windows and Linux builds are provided but not yet hardware-tested.
+The three files are in [download](https://benjamindehli.github.io/sidstation-asid/#download) above. The macOS build is signed and notarized. The Windows and Linux builds are provided and are still to be tested against hardware.
 
 ### macOS
 
-macOS 10.15 or later, Apple Silicon or Intel. The package is signed and notarized, so it opens without a Gatekeeper warning.
+macOS 10.15 or later, Apple Silicon or Intel. The package is signed and notarized, so Gatekeeper lets it open straight away.
 
 1. Open the DMG from [download](https://benjamindehli.github.io/sidstation-asid/#download) above.
 2. Run the installer inside. It asks for your admin password, since the plugins go in the system plugin folders.
@@ -136,11 +136,11 @@ One instance drives one voice, so load three instances on three tracks and set e
 
 ### Does it need a SidStation, or is it an emulator?
 
-It needs the hardware. The plugin contains no SID emulation and makes no sound on its own. It streams register writes to an Elektron SidStation over MIDI, and the sound comes out of the SidStation's own outputs, so its DAW track stays silent by design.
+It needs the hardware. The plugin is a controller only, and the SID chip in the SidStation makes all of the sound. It streams register writes to an Elektron SidStation over MIDI, and the sound comes out of the SidStation's own outputs, so its DAW track stays silent by design.
 
 ### Does it work with other ASID devices?
 
-It has only been tested with an Elektron SidStation on OS 1.11 R34. The plugin sends standard ASID messages, so other hardware that accepts ASID may respond, but that has not been tried. Some of what the plugin does is tuned to how the SidStation behaves, such as how fast it sends updates and how it ends each frame, and another device could need different settings. Reports from other ASID hardware are welcome on [the issue tracker](https://github.com/benjamindehli/sidstation-asid/issues).
+It has only been tested with an Elektron SidStation on OS 1.11 R34. The plugin sends standard ASID messages, so other hardware that accepts ASID may respond, and that is still to be tried. Some of what the plugin does is tuned to how the SidStation behaves, such as how fast it sends updates and how it ends each frame, and another device could need different settings. Reports from other ASID hardware are welcome on [the issue tracker](https://github.com/benjamindehli/sidstation-asid/issues).
 
 ### Which DAWs does it work in?
 
@@ -152,11 +152,11 @@ One instance drives one SID voice, so a single instance is monophonic. For chord
 
 ### Can I bounce or export the SidStation in my DAW?
 
-Not with an offline or faster than real time bounce, because the sound is made by the hardware and the plugin's own track is silent. Record the SidStation's audio outputs to a track first, then bounce as usual.
+Record the SidStation's audio outputs to a track first, then bounce as usual. An offline or faster than real time bounce captures silence, because the sound is made by the hardware and the plugin's own track is silent.
 
 ### Is it free?
 
-Yes. It is free and open source under the GNU GPL v3, with builds for macOS, Windows and Linux. The macOS build is signed and notarized. The Windows and Linux builds are not yet tested against hardware.
+Yes. It is free and open source under the GNU GPL v3, with builds for macOS, Windows and Linux. The macOS build is signed and notarized. The Windows and Linux builds are still to be tested against hardware.
 
 ## Build from source
 
@@ -169,6 +169,6 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-Developed and tested against OS 1.11 R34 hardware on macOS. The Windows and Linux builds compile and package but are not yet hardware-tested.
+Developed and tested against OS 1.11 R34 hardware on macOS. The Windows and Linux builds compile and package, and are still to be tested against hardware.
 
-Talking to the hardware turned up a fair amount the manual does not cover, including the reason this plugin uses ASID at all: Direct Program is dead on OS 1.11 R34. The [ASID protocol notes](https://benjamindehli.github.io/sidstation-asid/protocol/) write up the frame format, the two address spaces, and what four real patch banks revealed, and [ASID timing](https://benjamindehli.github.io/sidstation-asid/asid-timing/) covers the write behaviour anything driving the unit from a DAW has to work around.
+Talking to the hardware turned up a fair amount beyond what the manual covers, including the reason this plugin uses ASID at all: Direct Program is dead on OS 1.11 R34. The [ASID protocol notes](https://benjamindehli.github.io/sidstation-asid/protocol/) write up the frame format, the two address spaces, and what four real patch banks revealed, and [ASID timing](https://benjamindehli.github.io/sidstation-asid/asid-timing/) covers the write behaviour anything driving the unit from a DAW has to work around.
