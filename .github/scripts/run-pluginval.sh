@@ -4,15 +4,15 @@
 #
 # pluginval is a host that loads the plugin and misuses it on purpose: odd
 # block sizes, parameters set from the wrong thread, state saved and restored
-# mid-render, buses enabled that nothing asked for, and the editor opened and
-# closed. None of that is reachable from the JUCE-linked tests, which drive the
-# processor directly rather than through a plugin format.
+# mid-render, buses enabled unrequested, and the editor opened and closed. The
+# JUCE-linked tests drive the processor directly, so only pluginval reaches
+# these paths through a plugin format.
 set -euo pipefail
 
 vst3="$1"
 
 # A pinned seed on a push or a pull request, so the same code always gets the
-# same answer, and a seed nobody chose on the weekly run, so the rest of the
+# same answer, and a random seed on the weekly run, so the rest of the
 # space is covered too. pluginval reads 0 as "pick one" and prints the seed it
 # used either way, so a weekly failure can be run again exactly.
 if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
@@ -53,8 +53,8 @@ case "$RUNNER_OS" in
 
     # pluginval prints SUCCESS on a line of its own once every test has
     # passed. Its failures read "!!! Test", "*** FAILED", "FAILURE" or "tests
-    # failed". Its warnings also start with "!!!", so that alone is not taken
-    # as a failure.
+    # failed". Its warnings also start with "!!!", so the check matches "!!! Test"
+    # and leaves other "!!!" lines alone.
     if [ "$status" -ne 0 ] && grep -qx "SUCCESS" pluginval.log &&
       ! grep -qE '^!!! Test |\*\*\* FAILED|^FAILURE|tests failed' pluginval.log; then
       echo "::warning::pluginval passed every test and then exited with $status while shutting down. See the stack above."

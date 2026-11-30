@@ -14,8 +14,8 @@ name: Release
 #   APPLE_ID                Apple-ID email for notarytool
 #   APPLE_TEAM_ID           10-char team id
 #   APPLE_APP_PASSWORD      app-specific password (appleid.apple.com)
-# Without them the job still builds an unsigned .dmg (not installable without a
-# right-click "Open", but useful to verify the packaging).
+# When they are missing, the job builds an unsigned .dmg. It installs only after
+# a right-click "Open", and it serves to verify the packaging.
 on:
   workflow_dispatch:
   release:
@@ -69,7 +69,7 @@ jobs:
       - name: Build (AU + VST3 + Standalone)
         run: cmake --build build --config Release
 
-      # ── signing (skipped unless the secrets are configured) ──────────────
+      # ── signing (runs only when the secrets are configured) ──────────────
       - name: Import signing certificate
         if: env.HAVE_SIGNING == 'true'
         env:
@@ -102,7 +102,7 @@ jobs:
 
       # The .pkg and .dmg file names are space-free (the bundles inside keep their
       # proper "SidStation ASID" names); paths are recomputed per step from the
-      # version so a space in a filename can never trip up a later tool.
+      # version so every later tool reads a space-free path.
       - name: Build the installer package
         env:
           INSTALLER_IDENTITY: ${{ secrets.MACOS_INSTALLER_IDENTITY }}
@@ -114,8 +114,8 @@ jobs:
 
       # By this point the universal build tree is by far the largest thing on the
       # runner: JUCE's checkout plus objects for three plugin formats across two
-      # architectures. Nothing after the .pkg reads any of it, since notarization,
-      # the DMG, the upload and the release attachment all work from build/dist.
+      # architectures. The steps after the .pkg (notarization, the DMG, the upload
+      # and the release attachment) all work from build/dist alone.
       # hdiutil needs room for a compressed copy of its source folder, and on a
       # runner image that starts with little free space that is what ran out.
       - name: Reclaim disk before packaging further
@@ -173,13 +173,14 @@ jobs:
 
       # The docs site advertises a version and a date in the landing page
       # structured data, the sitemap, llms.txt and CITATION.cff. Stamp them from
-      # the release that just shipped, so the site cannot drift from what is
+      # the release that just shipped, so the site matches what is
       # actually downloadable. Only the release values come from here: each
       # page's own date comes from git history, which is why this job checks out
       # the full history. stamp-docs.py owns the list of files and lines that get
-      # stamped, and this step commits all of them. Runs last: if the
-      # build or notarization failed there is nothing to advertise. The version
-      # is the one checked against the tag above, not whatever main says now.
+      # stamped, and this step commits all of them. Runs last, so a
+      # failed build or notarization stops the job before it advertises a release.
+      # The version is the one checked against the tag above, whatever main says
+      # now.
       - name: Stamp the docs site with the released version
         if: github.event_name == 'release' && github.event.release.prerelease == false
         env:
@@ -199,7 +200,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Stage whatever the script wrote, not a hand kept list. A hardcoded
+          # Stage whatever the script wrote. A hardcoded
           # list silently drops any file the script learns to stamp later,
           # which is how llms.txt sat at 1.0.0 through the 1.1.0 release.
           git add -A docs CITATION.cff
@@ -316,8 +317,8 @@ jobs:
 
   # The site, once every platform's file is attached and the macOS job has
   # pushed the stamped pages to main. Until now the pages on main may describe
-  # this release while the site still shows the last one. A push from a
-  # workflow starts no other workflow, so the Pages workflow is called here.
+  # this release while the site still shows the last one. GitHub skips the
+  # push trigger for a push a workflow makes, so the Pages workflow is called here.
   site:
     name: Publish the site
     needs: [macos, linux, windows]

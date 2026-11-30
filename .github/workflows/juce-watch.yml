@@ -1,15 +1,15 @@
 name: JUCE watch
 
-# Dependabot covers the formatters, the image tooling and the actions, but it
-# does not read CMake FetchContent, so the JUCE pin in CMakeLists.txt would
-# otherwise only move when someone remembers to look. This compares that pin
+# Dependabot covers the formatters, the image tooling and the actions, and it
+# skips CMake FetchContent, so the JUCE pin in CMakeLists.txt would otherwise
+# only move when someone remembers to look. This compares that pin
 # with JUCE's latest GitHub release once a month and opens an issue when a newer
-# one is out. It changes nothing itself: a JUCE upgrade has touched MIDI and
-# SysEx code before, so it needs a person and the hardware, not an auto-merge.
+# one is out. Opening the issue is all it does. A JUCE upgrade has touched MIDI
+# and SysEx code before, so a person makes it, with the hardware to test on.
 #
 # One issue per JUCE version. The duplicate check includes closed issues, so
-# closing one ("not taking this version") keeps it closed rather than having it
-# reopened every month. The next release gets an issue of its own.
+# closing one ("not taking this version") keeps it closed through every later
+# monthly run. The next release gets an issue of its own.
 
 on:
   schedule:
@@ -41,11 +41,11 @@ jobs:
             exit 1
           fi
 
-          # releases/latest skips drafts and pre-releases, so a beta never opens an issue.
+          # releases/latest skips drafts and pre-releases, so only a full release opens an issue.
           latest=$(gh api repos/juce-framework/JUCE/releases/latest --jq .tag_name)
           echo "Pinned: $pinned. Latest release: $latest."
 
-          # Newer by version order, not just different, so a pin ahead of the
+          # Newer by version order, so a pin ahead of the
           # latest release (a hand-picked tag or commit) stays quiet.
           newest=$(printf '%s\n%s\n' "$pinned" "$latest" | sort -V | tail -n 1)
           if [ "$latest" = "$pinned" ] || [ "$newest" != "$latest" ]; then

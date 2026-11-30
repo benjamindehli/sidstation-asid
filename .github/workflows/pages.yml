@@ -4,13 +4,13 @@ name: Pages
 # started by hand.
 #
 # The site used to be served straight from the main branch, so a page edited
-# for a feature that was not released yet went live with the push. Now main can
+# for an unreleased feature went live with the push. Now main can
 # describe unreleased work, and the site changes when the release workflow has
 # built the release, attached its files and stamped its version into the pages.
-# A push from a workflow starts no other workflow, so the release workflow calls
-# this one itself once it has pushed the stamp.
+# GitHub skips the push trigger for a push a workflow makes, so the release
+# workflow calls this one itself once it has pushed the stamp.
 #
-# A fix to a page that should not wait for a release goes out with "Run
+# A fix to a page that is due before the next release goes out with "Run
 # workflow" on this workflow in the Actions tab, which publishes main as it is.
 #
 # This needs two settings on GitHub. Under Settings, Pages, the source is
@@ -55,9 +55,9 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      # The pages are committed as they are served, so there is nothing to
-      # build. Hidden files stay out, which only drops .nojekyll, and a site
-      # published from an artefact is never run through Jekyll anyway.
+      # The pages are committed as they are served, so this step uploads them
+      # as they are. Hidden files stay out, which drops only .nojekyll, and a
+      # site published from an artefact skips Jekyll anyway.
       - uses: actions/upload-pages-artifact@v5
         with:
           path: docs
@@ -66,7 +66,7 @@ jobs:
         uses: actions/deploy-pages@v5
 
   # Every page, since the pages a release changed may be dated days before it
-  # was published. The sitemap has about ten, so sending them all costs nothing.
+  # was published. The sitemap has about ten, so sending them all is cheap.
   indexnow:
     name: Tell IndexNow
     needs: deploy

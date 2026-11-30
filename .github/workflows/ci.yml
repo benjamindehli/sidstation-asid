@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Once a week, so pluginval gets a seed nobody chose. See run-pluginval.sh.
-  # The docs date push only runs on push, so this run never writes to main.
+  # Once a week, so pluginval gets a random seed. See run-pluginval.sh.
+  # The docs date push runs only on push, so this run leaves main as it is.
   schedule:
     - cron: "23 6 * * 1"
 
@@ -15,19 +15,19 @@ permissions:
   # push the docs dates back to main. It says so at the job.
 
 # A second push to the same branch makes the first run's answer irrelevant, so
-# stop it rather than pay for two builds on three platforms. Keyed by ref, so
-# branches never cancel each other. Not applied to the release workflow: a tag
-# build halfway through notarization is not something to interrupt.
+# stop the first run and pay for one build on three platforms. Keyed by ref, so
+# each branch cancels only its own runs. The release workflow leaves this
+# setting out, since a tag build halfway through notarization has to finish.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Runs first because it is the cheapest signal: no compiler, no JUCE checkout,
-  # under a minute. Checks formatting for all three languages and lints the
-  # Python. Reproducible only because every formatter is pinned, in
-  # package-lock.json and requirements-dev.txt; an unpinned one would fail here
-  # on a contributor who did nothing wrong. Fix locally with `make format`.
+  # Runs first because it is the cheapest signal: formatters only, under a
+  # minute. Checks formatting for all three languages and lints the Python. It is
+  # reproducible because every formatter is pinned, in package-lock.json and
+  # requirements-dev.txt. An unpinned one would fail here on a contributor whose
+  # code is correctly formatted. Fix locally with `make format`.
   format:
     name: Formatting and lint
     runs-on: ubuntu-latest
@@ -36,10 +36,10 @@ jobs:
     permissions:
       contents: write
     # Every job here caps its own wall clock. The default is GitHub's 6 h, which
-    # is not a timeout so much as a blank cheque: a wedged network fetch (apt
-    # mirror, JUCE clone) stops being a failure and becomes a job that burns a
-    # day of runner minutes before anyone notices. Each cap is a few times the
-    # normal run, so it only ever fires on something genuinely stuck.
+    # lets a wedged network fetch (apt mirror, JUCE clone) run on as a job that
+    # burns a day of runner minutes before anyone notices. A cap turns it into a
+    # failure. Each cap is a few times the normal run, so it fires only on
+    # something genuinely stuck.
     timeout-minutes: 10
     steps:
       # Full history, because stamp-check dates each docs page from the last
@@ -61,37 +61,36 @@ jobs:
       # and .venv, so this is the same command run the same way as locally.
       - name: Check formatting and lint
         run: make format-check
-      # The docs screenshots are generated but committed, since GitHub Pages has
-      # no build step. This catches a source updated without re-running the
-      # encoder, which would otherwise publish a stale screenshot.
+      # The docs screenshots are generated but committed, since GitHub Pages
+      # publishes docs/ as it is committed. This catches a source updated after the
+      # encoder last ran, which would publish a stale screenshot.
       - name: Check generated screenshots are up to date
         run: make images-check
-      # Catches an asset path that did not follow a page to a new depth, which
+      # Catches an asset path left behind when a page moved to a new depth, which
       # renders fine locally and 404s once published.
       - name: Check docs links resolve
         run: make links-check
       # The Markdown copies of the docs pages are generated from the HTML and
-      # committed. This catches a page edited without regenerating its copy.
+      # committed. This catches a page edited after its copy was last generated.
       - name: Check docs Markdown copies are up to date
         run: make markdown-check
       # The sitemap lastmod and the JSON-LD dateModified of each page are what
-      # search engines read as freshness, and nothing about editing a page keeps
-      # them right. This catches the page that changed without its date, which
+      # search engines read as freshness, and editing a page leaves them as they
+      # were. This catches the page that changed while its date stayed put, which
       # is how the whole site sat two weeks behind after 1.2.0.
       #
       # A pull request only gets told. Its head branch may live on a fork, where
-      # this job has no write access whatever the permissions above say, so the
+      # this job has read access only, whatever the permissions above say, so the
       # fix has to be `make stamp` in the contributor's own clone.
       - name: Check docs dates match git history
         if: github.event_name == 'pull_request'
         run: make stamp-check
-      # On main it is fixed instead of reported, because every docs commit would
-      # otherwise fail this job and need a second commit that does nothing but
-      # move dates. Same thing the release workflow does with the release values,
+      # On main it is fixed, because a report would fail this job on every docs
+      # commit and call for a second commit that only moves dates. Same thing the release workflow does with the release values,
       # minus --version and --date: the page dates come from git history alone.
       #
-      # The push uses GITHUB_TOKEN, and a push made with that token does not
-      # start another workflow run, so this cannot loop back into itself.
+      # The push uses GITHUB_TOKEN, and GitHub skips the push trigger for a push
+      # made with that token, so the chain ends with this push.
       - name: Stamp docs dates from git history and push
         if: github.event_name == 'push'
         run: |
@@ -104,13 +103,13 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Stage whatever the script wrote rather than a list kept by hand, so
-          # a file it learns to stamp later is not silently left behind.
+          # Stage whatever the script wrote, so a file it learns to stamp later
+          # is staged too. A list kept by hand would leave it behind.
           git add -A docs CITATION.cff
           # The subject has to start with "Stamp ", which is what stamp-docs.py
-          # skips when dating a page. Without it this commit would look like an
-          # edit to every page it touched, and the next run would date them all
-          # forward again, on and on.
+          # skips when dating a page. Any other subject makes this commit look like
+          # an edit to every page it touched, and each run after it would date them
+          # all forward again.
           git commit -m "Stamp the docs dates from git history"
           git push origin main
 
@@ -125,11 +124,10 @@ jobs:
 
   # Both test suites again, built with the address and undefined behaviour
   # sanitizers. The other jobs answer whether the plugin does the right thing.
-  # This one answers whether it does it without reading past a buffer or leaning
-  # on behaviour the standard leaves undefined, which they cannot see: a read
-  # one byte off the end hands back a plausible number rather than failing a
-  # check. Linux alone, since these are faults in the code rather than in a
-  # platform.
+  # This one answers whether it stays inside its buffers and within behaviour
+  # the standard defines, which those jobs miss: a read one byte off the end
+  # hands back a plausible number and passes the check. Linux alone, since these
+  # are faults in the code, the same on every platform.
   sanitizers:
     name: Sanitizers
     runs-on: ubuntu-22.04
@@ -142,7 +140,7 @@ jobs:
       - name: Core tests, sanitized
         run: make -C core test-san
       # The tests only, at RelWithDebInfo. Debug would arm every jassert in
-      # JUCE, and a headless run trips ones that say nothing about this code.
+      # JUCE, and a headless run trips ones unrelated to this code.
       - name: Configure
         run: >
           cmake -B build-san -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -174,19 +172,20 @@ jobs:
   # compiled during a tag build. That is the worst place to find a break: the tag
   # is already public and half the release is done. These two jobs run the same
   # configure and build lines the release workflow does, on the same images, so a
-  # missing include MSVC wants or a stricter GCC warning fails a pull request
-  # instead. They build the wrappers too, which the macOS job below does not.
+  # missing include MSVC wants or a stricter GCC warning fails a pull request.
+  # They build the wrappers too. The macOS job below builds only the test app and
+  # the VST3.
   #
-  # No JUCE-linked test run here. Those tests instantiate the processor and check
-  # how it talks to MIDI devices, and a headless runner with no sound stack is a
-  # poor place to judge that. macOS runs them, and the sanitizers job runs them
-  # on Linux too, where none of them has needed a device. All three jobs
-  # validate the VST3 with pluginval, which only needs the processor to open,
-  # not a device to answer.
+  # These two jobs skip the JUCE-linked tests. Those tests instantiate the
+  # processor and check how it talks to MIDI devices, and a headless runner,
+  # whose image leaves out a sound stack, is a poor place to judge that. macOS runs them,
+  # and the sanitizers job runs them on Linux too, where every one of them runs
+  # with zero devices attached. All three jobs validate the VST3 with pluginval, which
+  # needs only the processor to open.
   plugin-build-linux:
     name: Plugin build (Linux)
-    # The image the release tarball is built on, not ubuntu-latest, so this
-    # checks the environment that actually ships.
+    # The image the release tarball is built on, so this checks the environment
+    # that actually ships.
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -207,7 +206,7 @@ jobs:
   plugin-build-windows:
     name: Plugin build (Windows)
     runs-on: windows-latest
-    timeout-minutes: 60 # the slowest of the three, and MSVC is not quick
+    timeout-minutes: 60 # the slowest of the three, since MSVC is slow
     defaults:
       run:
         shell: bash # match the release job, so the commands are the same ones
@@ -238,7 +237,7 @@ jobs:
       - name: Run JUCE-linked tests
         run: |
           # Locate the built executable inside the target's artefacts folder: an
-          # executable file, not the JuceLibraryCode helper files or the .dSYM.
+          # executable file, outside the JuceLibraryCode helper files and the .dSYM.
           bin=$(find build -type f -perm +111 -path "*SidStationAsidTests_artefacts*" \
                   ! -path "*JuceLibraryCode*" ! -path "*.dSYM*" | head -1)
           if [ -z "$bin" ]; then
@@ -248,7 +247,7 @@ jobs:
           fi
           echo "Running: $bin"
           "$bin"
-      # The VST3 too, which the test app does not build, for pluginval.
+      # The VST3 as well, a target of its own apart from the test app, for pluginval.
       - name: Build the VST3
         run: cmake --build build --target SidStationAsid_VST3 --config Release
       - name: Fetch pluginval

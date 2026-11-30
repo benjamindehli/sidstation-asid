@@ -1,15 +1,15 @@
 # Routine version-update PRs for the dev tooling.
 #
-# Security alerts do not need this file and are not affected by it: they fire as
-# soon as an advisory lands, whatever the schedule below says. This only adds the
+# Security alerts work apart from this file: they fire as soon as an advisory
+# lands, whatever the schedule below says. This only adds the
 # "your formatter is a few releases behind" nudge, which is why it runs monthly
 # and groups everything. The alternative, weekly and ungrouped, would open a pull
 # request every time Ruff ships, and Ruff ships often.
 #
-# Nothing here reaches the plugin. The three ecosystems below are the formatters,
-# the image tooling and the CI actions. JUCE is pinned by tag in CMakeLists.txt
-# and Dependabot cannot see it, since it does not read CMake FetchContent, so
-# that upgrade stays manual.
+# All of this stays outside the plugin. The three ecosystems below are the
+# formatters, the image tooling and the CI actions. JUCE is pinned by tag in
+# CMakeLists.txt, out of Dependabot's view, since Dependabot skips CMake
+# FetchContent. So that upgrade stays manual.
 version: 2
 updates:
   # Ruff, clang-format, Pillow, fontTools. See requirements-dev.txt.

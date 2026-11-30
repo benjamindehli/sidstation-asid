@@ -7,7 +7,7 @@ body:
       value: |
         This is the most useful thing anyone else can send. Everything known about the SidStation here comes from a single unit on OS 1.11 R34, and several things that read like protocol facts are really one machine's behaviour.
 
-        The [protocol notes](https://benjamindehli.github.io/sidstation-asid/protocol/) say what was found. If your unit disagrees with any of it, that is worth knowing even if nothing is broken for you.
+        The [protocol notes](https://benjamindehli.github.io/sidstation-asid/protocol/) say what was found. If your unit disagrees with any of it, that is worth knowing even if everything works for you.
 
   - type: input
     id: firmware
@@ -33,7 +33,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you sent, what the unit did, and how you confirmed it. Storing a patch and dumping it back is the way to tell an edit that landed from one that did not.
+      description: What you sent, what the unit did, and how you confirmed it. Storing a patch and dumping it back is the way to tell an edit that landed from one that was dropped.
     validations:
       required: true
 

@@ -1,12 +1,12 @@
 name: IndexNow
 
 # Tells the search engines that take IndexNow which docs pages changed, so
-# they fetch them again now rather than whenever their crawler next comes
-# round. packaging/indexnow.py explains how a page counts as changed and where
+# they fetch them again straight away, ahead of their crawler's next
+# visit. packaging/indexnow.py explains how a page counts as changed and where
 # the key lives.
 #
-# The Pages workflow calls this once it has published the site, so nothing is
-# announced before it is live. It can also be run by hand from the Actions tab.
+# The Pages workflow calls this once it has published the site, so every page it
+# announces is already live. It can also be run by hand from the Actions tab.
 on:
   workflow_call:
     inputs:
@@ -15,13 +15,13 @@ on:
         type: string
         required: true
       every_page:
-        description: Send every page in the sitemap, not only those whose date changed in the last day.
+        description: Send every page in the sitemap, including those whose date is older than a day.
         type: boolean
         default: false
   workflow_dispatch:
     inputs:
       every_page:
-        description: Send every page in the sitemap, not only those whose date changed in the last day.
+        description: Send every page in the sitemap, including those whose date is older than a day.
         type: boolean
         default: false
 

@@ -1,13 +1,13 @@
 name: Bug report
-description: Something the plugin does that it should not
+description: Something the plugin does wrong
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Before filing, it is worth a look at [troubleshooting](https://benjamindehli.github.io/sidstation-asid/troubleshooting/). Silence, notes dropping out on fast parts and uneven modulation are covered there, and several of them turn out to be the chip or the unit rather than the plugin.
+        Before filing, it is worth a look at [troubleshooting](https://benjamindehli.github.io/sidstation-asid/troubleshooting/). Silence, notes dropping out on fast parts and uneven modulation are covered there, and several of them turn out to come from the chip or the unit.
 
-        The fields below are asked for because timing bugs here depend on them. A report without the conditions attached usually cannot be reproduced.
+        The fields below are asked for because timing bugs here depend on them. Reproducing a report usually depends on the conditions attached to it.
 
   - type: textarea
     id: what
@@ -98,7 +98,7 @@ body:
     id: conditions
     attributes:
       label: Anything else about the conditions
-      description: Whether the part was fast, whether the track was selected in the host, what the decay and sustain were set to, and whether the MIDI load meter was high. Any of these can be the difference between reproducing it and not.
+      description: Whether the part was fast, whether the track was selected in the host, what the decay and sustain were set to, and whether the MIDI load meter was high. Any of these can decide whether it reproduces.
 
   - type: checkboxes
     id: checks
@@ -107,5 +107,5 @@ body:
       options:
         - label: The unit was in ASID mode, entered from its front panel
           required: true
-        - label: The MIDI output was chosen inside the plugin, with Scan, rather than routed in the host
+        - label: The MIDI output was chosen inside the plugin, with Scan
           required: true

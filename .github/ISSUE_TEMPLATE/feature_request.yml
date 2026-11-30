@@ -1,11 +1,11 @@
 name: Feature request
-description: Something the plugin could do and does not
+description: Something you would like the plugin to do
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        Worth knowing what is already ruled out. There is no SID emulation and there will not be, the plugin needs the hardware. One instance drives one voice, which is the design rather than a limitation to remove. Factory presets and reading a patch back off the unit are both known gaps rather than things nobody has thought of.
+        Worth knowing what is already decided. The plugin needs the hardware, and SID emulation is ruled out for good. One instance drives one voice, and that is the design, kept on purpose. Factory presets and reading a patch back off the unit are both known gaps.
 
   - type: textarea
     id: what

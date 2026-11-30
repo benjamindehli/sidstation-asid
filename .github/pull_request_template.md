@@ -12,6 +12,6 @@
 - [ ] `make test` passes
 - [ ] Touched `core/`, and added a case to `core/tests/tests.cpp`
 - [ ] Touched the docs site, and `make links-check` and `make images-check` pass
-- [ ] Anything stated as hardware behaviour is something that was actually observed, not inferred
+- [ ] Anything stated as hardware behaviour is something that was actually observed
 
-<!-- Leave the boxes that do not apply unticked rather than deleting them. -->
+<!-- Keep every box, and tick only the ones that apply. -->

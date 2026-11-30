@@ -2,18 +2,18 @@
 # The X11 (including XInput2), ALSA, JACK, FreeType and GL headers JUCE needs
 # to build on Linux. libxi-dev has been required since JUCE 9 for multi-touch.
 # JUCE loads libXi with dlopen like the other X libraries, so it is a build
-# dependency only and adds nothing users have to install. JUCE 9 also wants
-# libegl-dev, but only for juce_opengl, which the plugin does not link.
+# dependency only and users' install list stays the same. JUCE 9 also wants
+# libegl-dev, but only for juce_opengl, which the plugin leaves out.
 # libcurl4-openssl-dev is for the update check, which reaches an https address,
 # and JUCE's Linux networking needs curl for TLS.
-# Shared by the CI plugin build and the release tarball build, so the two cannot
-# drift into installing different sets.
+# Shared by the CI plugin build and the release tarball build, so the two always
+# install the same set.
 #
-# Written as a retry loop because plain `apt-get update` is not reliable on the
+# Written as a retry loop because plain `apt-get update` is unreliable on the
 # hosted runners. The Azure mirror is often unreachable (four `Ign` lines, then a
 # fallback to archive.ubuntu.com) and the fallback sometimes stalls mid-fetch
-# rather than failing. A stall is the bad case: apt sits there, the step never
-# fails, and the job runs to the workflow timeout. So every attempt gets its own
+# and hangs there. A stall is the bad case: apt sits there, the step keeps
+# running, and the job runs to the workflow timeout. So every attempt gets its own
 # wall clock from `timeout`, which turns a stall into a failed attempt this loop
 # can retry on a hopefully healthier mirror.
 set -euo pipefail
@@ -29,18 +29,18 @@ PACKAGES=(
 )
 
 # Anything else a caller needs, such as xvfb and gdb for pluginval in CI. The
-# release build passes nothing.
+# release build passes an empty list.
 PACKAGES+=("$@")
 
 # Acquire::Retries makes apt itself retry a failed mirror before giving up, and
-# the two Timeout options bound a single connection: without them apt's default
+# the two Timeout options bound a single connection. Left to its default, apt
 # is patient enough that the outer `timeout` is the only thing that ever fires.
 apt_retry() {
     local what="$1" attempt
     for attempt in 1 2 3; do
         # 180 s three times over, plus the backoff, is 9.5 min: comfortably
         # inside the 10 min step timeout in the workflows, so a wedged mirror
-        # ends in the error message below rather than a killed step.
+        # ends in the error message below, ahead of the step's own timeout.
         if timeout 180 sudo -E apt-get \
             -o Acquire::Retries=3 \
             -o Acquire::http::Timeout=20 \
