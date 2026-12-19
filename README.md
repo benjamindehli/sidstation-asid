@@ -95,7 +95,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-JUCE is fetched automatically by the root CMakeLists. With copy after build on, the AU and VST3 land in your user plugin folders, and the Standalone app is the quickest way to test.
+JUCE is fetched automatically by the root CMakeLists. With copy after build on, the AU and VST3 land in your user plugin folders, and the Standalone app is the quickest way to test. The installer puts them in the system plugin folders instead, and a host sees both, so on macOS every build also looks in `/Library/Audio/Plug-Ins` and warns when an installed copy is there, with the command that removes it.
 
 To run the core library tests, which build with a compiler and Make alone:
 
