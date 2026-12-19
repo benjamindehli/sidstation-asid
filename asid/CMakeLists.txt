@@ -86,3 +86,27 @@ if(SID_BUILD_TESTS)
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 endif()
+
+# The build copies into the user plugin folders, and the installer into the
+# system ones. A host sees both and may load either, so after each build on
+# macOS this says so when the system folder also holds SidStation ASID. A target
+# of its own, which runs on every build, so the warning comes back for as long
+# as the copy is there. It only warns, since removing the copy needs admin
+# rights.
+if(APPLE)
+    set(SID_COPY_CHECKS "")
+
+    foreach(pair IN ITEMS AU:Components VST3:VST3)
+        string(REPLACE ":" ";" pair "${pair}")
+        list(GET pair 0 format)
+        list(GET pair 1 folder)
+
+        list(APPEND SID_COPY_CHECKS COMMAND "${CMAKE_COMMAND}"
+            "-DBUILT=$<TARGET_BUNDLE_DIR:SidStationAsid_${format}>"
+            "-DSYSTEM_DIR=/Library/Audio/Plug-Ins/${folder}"
+            -P "${PROJECT_SOURCE_DIR}/cmake/WarnSystemCopy.cmake")
+    endforeach()
+
+    add_custom_target(SidStationAsid_system_copies ALL ${SID_COPY_CHECKS} VERBATIM)
+    add_dependencies(SidStationAsid_system_copies SidStationAsid_AU SidStationAsid_VST3)
+endif()
