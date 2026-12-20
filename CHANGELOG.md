@@ -4,6 +4,10 @@ All notable changes to SidStation ASID are recorded here. This project follows [
 
 ## [Unreleased]
 
+### Changed
+
+- Built on JUCE 9.0.7, up from 9.0.6. It fixes VST3 state that could be corrupted when a host hands it back in several reads, and hardens the VST3 and AU wrappers against bad input from the host.
+
 ## [1.3.0] - 2026-11-22
 
 ### Added
